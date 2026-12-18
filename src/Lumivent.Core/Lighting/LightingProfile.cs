@@ -81,6 +81,13 @@ public sealed class LightingSettings
     /// </summary>
     public int AutoZoneLeds { get; set; } = 120;
     /// <summary>
+    /// LED della scheda video gestiti direttamente da Lumivent (schede Gigabyte RTX 50 non supportate
+    /// da OpenRGB). Solo i LED: ventole e frequenze della scheda non vengono mai toccate.
+    /// </summary>
+    public bool GpuLeds { get; set; } = true;
+    /// <summary>Aggiornamenti al secondo per la scheda video (bus I2C lento come quello della RAM).</summary>
+    public int GpuMaxFrameRate { get; set; } = 15;
+    /// <summary>
     /// Dispositivi che Lumivent non deve mai toccare (parte del nome, maiuscole indifferenti),
     /// es. "MSI Monitor", "G305": restano gestiti dai loro programmi.
     /// </summary>
@@ -101,6 +108,7 @@ public sealed class LightingSettings
         if (FrameRate is < 1 or > 60) throw new InvalidDataException("Lighting.FrameRate tra 1 e 60");
         if (DramMaxFrameRate is < 1 or > 30) throw new InvalidDataException("Lighting.DramMaxFrameRate tra 1 e 30");
         if (AutoZoneLeds is < 0 or > 1024) throw new InvalidDataException("Lighting.AutoZoneLeds tra 0 e 1024");
+        if (GpuMaxFrameRate is < 1 or > 30) throw new InvalidDataException("Lighting.GpuMaxFrameRate tra 1 e 30");
         foreach (var z in ZoneSizes)
         {
             if (string.IsNullOrWhiteSpace(z.Device) || string.IsNullOrWhiteSpace(z.Zone))

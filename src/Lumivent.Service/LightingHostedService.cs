@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using Lumivent.Core.Lighting;
+using Lumivent.Core.Lighting.Gpu;
 
 namespace Lumivent.Service;
 
@@ -21,6 +22,13 @@ public sealed class LightingHostedService(ServiceState state, ILogger<LightingHo
     private readonly HashSet<int> _prepared = new();
     private IReadOnlySet<int> _dram = new HashSet<int>();
     private DateTime _lastDramSend = DateTime.MinValue;
+
+    /// <summary>Indice con cui la scheda video compare nell'elenco (fuori dagli indici di OpenRGB).</summary>
+    public const int GpuIndex = 1000;
+    private GigabyteBlackwellGpu? _gpu;
+    private bool _gpuDetected;
+    private int _gpuErrors;
+    private DateTime _lastGpuSend = DateTime.MinValue;
 
     protected override async Task ExecuteAsync(CancellationToken ct)
     {
@@ -57,6 +65,7 @@ public sealed class LightingHostedService(ServiceState state, ILogger<LightingHo
                     runningVersion = version;
                     _lastFrames.Clear();
                     _prepared.Clear();
+                    _gpu?.Invalidate();
                     clock.Restart();
                     logger.LogInformation("Profilo luci: {Profile}", profile?.Name ?? "nessuno (luci non gestite)");
                     // La configurazione puo' essere stata ricaricata: si riapplicano le dimensioni delle zone.
@@ -81,6 +90,7 @@ public sealed class LightingHostedService(ServiceState state, ILogger<LightingHo
                 if (!profile.IsAnimated && DateTime.UtcNow - lastFullSend >= StaticRefresh)
                 {
                     _lastFrames.Clear();
+                    _gpu?.Invalidate();
                     lastFullSend = DateTime.UtcNow;
                 }
 
@@ -127,6 +137,57 @@ public sealed class LightingHostedService(ServiceState state, ILogger<LightingHo
             _lc!.SetLeds(index, frame);
             _lastFrames[index] = frame;
         }
+        SendGpu(profile, t, temp, now);
+    }
+
+    private bool GpuActive(LightingSettings s) => _gpu != null && s.GpuLeds && !s.IsExcluded(_gpu.Name);
+
+    /// <summary>
+    /// LED della scheda video, a parte da OpenRGB: un errore qui non fa riconnettere OpenRGB.
+    /// Dopo molti errori consecutivi la scheda viene lasciata stare fino al riavvio del servizio.
+    /// </summary>
+    private void SendGpu(LightingProfile profile, double t, float? temp, DateTime now)
+    {
+        var s = state.LightingSettings;
+        if (!GpuActive(s) || (profile.Devices != null && !profile.Devices.Contains(GpuIndex))) return;
+        if (now - _lastGpuSend < TimeSpan.FromSeconds(1.0 / s.GpuMaxFrameRate)) return;
+        _lastGpuSend = now;
+        try
+        {
+            _gpu!.SetZones(EffectEngine.Render(profile, GigabyteBlackwellGpu.Zones, t, temp));
+            _gpuErrors = 0;
+        }
+        catch (IOException ex)
+        {
+            if (++_gpuErrors == 1) logger.LogWarning("LED scheda video: {Message}", ex.Message);
+            if (_gpuErrors >= 100)
+            {
+                logger.LogError("LED scheda video: troppi errori consecutivi, gestione sospesa fino al riavvio del servizio");
+                _gpu = null;
+            }
+        }
+    }
+
+    /// <summary>Cerca una volta sola il controller LED della scheda video (dopo l'avvio di OpenRGB, per non sovrapporsi alla sua ricerca).</summary>
+    private void DetectGpu()
+    {
+        if (_gpuDetected || !state.LightingSettings.GpuLeds) return;
+        _gpuDetected = true;
+        try
+        {
+            var bus = NvApiI2c.TryOpen();
+            if (bus == null) { logger.LogInformation("LED scheda video: driver NVIDIA non disponibile"); return; }
+            foreach (var g in bus.Gpus)
+            {
+                var dev = GigabyteBlackwellGpu.Detect(bus, g, out var report);
+                logger.LogInformation("LED scheda video: {Report}", report);
+                if (dev != null) { _gpu = dev; break; }
+            }
+        }
+        catch (Exception ex)
+        {
+            logger.LogWarning(ex, "LED scheda video: ricerca non riuscita");
+        }
     }
 
     private async Task ConnectAsync(OpenRgbServerHost host, CancellationToken ct)
@@ -144,6 +205,7 @@ public sealed class LightingHostedService(ServiceState state, ILogger<LightingHo
             foreach (var change in lc.ApplyZoneSizes(state.LightingSettings))
                 logger.LogInformation("Zona ridimensionata: {Change}", change);
             _lc = lc;
+            DetectGpu();
             RefreshLayout();
             _dram = lc.GetDramIndexes();
         }
@@ -161,9 +223,12 @@ public sealed class LightingHostedService(ServiceState state, ILogger<LightingHo
         var all = _lc!.GetLedLayout();
         _layout = all.Where(d => !settings.IsExcluded(d.Name)).ToList();
         var excluded = all.Where(d => settings.IsExcluded(d.Name)).Select(d => d.Name).ToList();
-        state.PublishLighting(true, _layout.Select(d => $"[{d.Index}] {d.Name}").ToList());
+        var managed = _layout.Select(d => (d.Index, d.Name, d.LedCount)).ToList();
+        if (GpuActive(settings)) managed.Add((GpuIndex, _gpu!.Name, GigabyteBlackwellGpu.Zones));
+        else if (_gpu != null) excluded.Add(_gpu.Name);
+        state.PublishLighting(true, managed.Select(d => $"[{d.Index}] {d.Name}").ToList());
         logger.LogInformation("Dispositivi RGB gestiti: {Devices}{Excluded}",
-            string.Join(", ", _layout.Select(d => $"{d.Name} ({d.LedCount} LED)")),
+            string.Join(", ", managed.Select(d => $"{d.Name} ({d.LedCount} LED)")),
             excluded.Count > 0 ? "; esclusi: " + string.Join(", ", excluded) : "");
     }
 
@@ -173,6 +238,7 @@ public sealed class LightingHostedService(ServiceState state, ILogger<LightingHo
         _lc = null;
         _prepared.Clear();
         _lastFrames.Clear();
+        _gpu?.Invalidate();
         state.PublishLighting(false, []);
     }
 }

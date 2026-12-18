@@ -11,7 +11,8 @@ using Lumivent.Core.SystemTools;
 //   lumivent sensors                        temperature, RPM e stato PWM (sola lettura)
 //   lumivent devices [--stop-conflicts]     dispositivi RGB rilevati da OpenRGB
 //   lumivent color RRGGBB [--device N] [--seconds S] [--stop-conflicts]   colore fisso (OpenRGB resta acceso S s, default 3)
-//   lumivent test [--stop-conflicts]        test completo Fase 1 (status + sensors + devices)
+//   lumivent gpu [RRGGBB]                   LED scheda video Gigabyte RTX 50: identifica (e colora) senza OpenRGB
+//   lumivent test [--stop-conflicts]      test completo Fase 1 (status + sensors + devices)
 // Ventole (Fase 2):
 //   lumivent fan-config [--force] [--include-gpu]   crea la configurazione (tutte le ventole disattivate)
 //   lumivent fans                           elenco ventole configurate con stato e calibrazione
@@ -46,6 +47,7 @@ try
         case "sensors": RequireAdmin(); Sensors(); break;
         case "devices": RequireAdmin(); await Devices(); break;
         case "color": RequireAdmin(); await SetColor(); break;
+        case "gpu": RequireAdmin(); GpuCmd(); break;
         case "test": RequireAdmin(); Status(); Sensors(); await Devices(); break;
         case "fan-config": RequireAdmin(); FanConfigCmd(); break;
         case "fans": RequireAdmin(); FansCmd(); break;
@@ -187,6 +189,31 @@ async Task SetColor()
     int seconds = int.TryParse(GetOption("--seconds"), out var s) && s > 0 ? s : 3;
     Out($"Attendo {seconds} s prima di chiudere OpenRGB...");
     await Task.Delay(TimeSpan.FromSeconds(seconds));
+}
+
+// LED della scheda video (Gigabyte RTX 50), senza OpenRGB: identifica il controller e,
+// se indicato, applica un colore fisso. Non salva nulla sulla scheda.
+void GpuCmd()
+{
+    var bus = Lumivent.Core.Lighting.Gpu.NvApiI2c.TryOpen();
+    if (bus == null) { Out("Driver NVIDIA (NVAPI) non disponibile."); exitCode = 1; return; }
+    Out($"Schede NVIDIA trovate: {bus.Gpus.Count}");
+    Lumivent.Core.Lighting.Gpu.GigabyteBlackwellGpu? gpu = null;
+    foreach (var g in bus.Gpus)
+    {
+        var dev = Lumivent.Core.Lighting.Gpu.GigabyteBlackwellGpu.Detect(bus, g, out var rep);
+        Out("  " + rep);
+        gpu ??= dev;
+    }
+    if (gpu == null) { Out("Nessun controller LED compatibile."); exitCode = 1; return; }
+
+    string? hex = Positional(1)?.TrimStart('#');
+    if (hex == null) return;
+    if (hex.Length != 6 || !int.TryParse(hex, NumberStyles.HexNumber, null, out int rgb))
+        throw new ArgumentException($"colore non valido: {hex} (formato RRGGBB, es. FF0000)");
+    var c = new Rgb((byte)(rgb >> 16), (byte)(rgb >> 8), (byte)rgb);
+    gpu.SetZones([c]);
+    Out($"Colore #{hex.ToUpperInvariant()} inviato a {gpu.Name} ({Lumivent.Core.Lighting.Gpu.GigabyteBlackwellGpu.Zones} zone).");
 }
 
 // ---------------------------------------------------------------------------------
