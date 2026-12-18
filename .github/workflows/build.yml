@@ -39,6 +39,9 @@ jobs:
       - name: Build
         run: dotnet build Lumivent.sln -c Release
 
+      - name: Test
+        run: dotnet test tests/Lumivent.Tests/Lumivent.Tests.csproj -c Release --no-build
+
       - name: Publish (solo file di Lumivent, senza OpenRGB)
         shell: pwsh
         run: |

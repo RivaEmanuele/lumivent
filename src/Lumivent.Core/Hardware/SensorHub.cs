@@ -8,8 +8,8 @@ public enum ReadingKind { Temperature, FanRpm, FanControl }
 public sealed record SensorReading(string Id, string Hardware, ReadingKind Kind, string Name, float? Value, bool Controllable);
 
 /// <summary>
-/// Accesso in SOLA LETTURA a temperature, RPM e stato PWM tramite LibreHardwareMonitor.
-/// Il controllo delle ventole arrivera' nella Fase 2.
+/// Lettura di temperature, RPM e stato PWM tramite LibreHardwareMonitor.
+/// La scrittura sulle ventole passa da <see cref="Lumivent.Core.Fans.LhmFanHardware"/>.
 /// Richiede diritti di amministratore e il driver PawnIO.
 /// </summary>
 public sealed class SensorHub : IDisposable
@@ -61,6 +61,14 @@ public sealed class SensorHub : IDisposable
         }
         return list;
     }
+
+    /// <summary>Hardware a cui appartiene il sensore (per distinguere scheda madre, CPU, GPU).</summary>
+    internal IHardware? HardwareOf(ISensor sensor) => _all.FirstOrDefault(h => h.Sensors.Contains(sensor));
+
+    /// <summary>Tutti i sensori attualmente esposti (l'elenco puo' crescere dopo i primi Update).</summary>
+    internal IEnumerable<ISensor> AllSensors => _all.SelectMany(h => h.Sensors);
+
+    internal ISensor? Find(string id) => AllSensors.FirstOrDefault(s => s.Identifier.ToString() == id);
 
     public void Dispose() => _computer.Close();
 }

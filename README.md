@@ -49,6 +49,36 @@ lumivent color FF0000 --stop-conflicts
 `--stop-conflicts` ferma temporaneamente GIGABYTE Control Center e Corsair Device Control Service
 e li riavvia sempre alla fine.
 
+## Ventole (Fase 2)
+
+Lumivent non tocca nessuna ventola finche' non la attivi tu, una alla volta, dopo averla calibrata.
+La configurazione sta in `%ProgramData%\Lumivent\config.json`.
+
+```powershell
+lumivent fan-config        # rileva le ventole e crea la configurazione (tutte disattivate)
+lumivent fans              # elenco numerato con giri attuali e stato della calibrazione
+lumivent calibrate 5       # misura la ventola 5: 100 %, poi giu' fino all'arresto, poi ripartenza (1-2 minuti)
+lumivent fan-enable 5      # da ora la ventola 5 segue la curva
+lumivent fan-run --seconds 120   # prova in primo piano; Ctrl+C riporta tutto al BIOS
+```
+
+Protezioni sempre attive:
+
+| Situazione | Cosa fa Lumivent |
+|---|---|
+| CPU o GPU oltre 90 °C | tutte le ventole gestite al 100 % subito; si torna alla curva sotto 82 °C |
+| Sensore di temperatura assente o con valori assurdi | la ventola torna al BIOS finche' il sensore non risponde |
+| Ventola ferma (meno di 150 RPM al 40 % o piu' per 10 s) | la ventola torna al BIOS e ci resta fino al riavvio |
+| Il chip rifiuta un comando | la ventola torna al BIOS |
+| Velocita' minima | mai sotto la soglia di ripartenza misurata + 5 % (minimo assoluto 15 %) |
+| Chiusura di Lumivent, Ctrl+C, arresto del servizio | tutte le ventole tornano al BIOS |
+| Calibrazione | si interrompe oltre 80 °C e riconsegna sempre la ventola al BIOS |
+
+Curva predefinita (CPU): 30 °C → 25 %, 50 °C → 35 %, 65 °C → 55 %, 75 °C → 80 %, 85 °C → 100 %.
+Le curve si modificano nel file di configurazione; valori pericolosi (curve che scendono,
+ultimo punto sotto il 50 %, minimo sotto il 15 %) vengono rifiutati.
+Le ventole della scheda video sono escluse per default (`fan-config --include-gpu` per includerle).
+
 ## Firma del codice
 
 Le release sono compilate da GitHub Actions e firmate tramite SignPath Foundation:
