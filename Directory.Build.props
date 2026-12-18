@@ -1,0 +1,9 @@
+<Project>
+  <!-- La cartella del progetto ha un percorso molto lungo: bin/obj vanno in una cartella breve
+       per non superare il limite di 260 caratteri di Windows. Sovrascrivibile con /p:LumiventBuildRoot=... -->
+  <PropertyGroup>
+    <LumiventBuildRoot Condition="'$(LumiventBuildRoot)' == ''">$(TEMP)\lumivent-build\</LumiventBuildRoot>
+    <BaseOutputPath>$(LumiventBuildRoot)bin\$(MSBuildProjectName)\</BaseOutputPath>
+    <BaseIntermediateOutputPath>$(LumiventBuildRoot)obj\$(MSBuildProjectName)\</BaseIntermediateOutputPath>
+  </PropertyGroup>
+</Project>

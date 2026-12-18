@@ -1,0 +1,92 @@
+# Compila Lumivent su GitHub Actions e, quando SignPath e' configurato, firma i file.
+# Firma gratuita per progetti open source: https://signpath.org
+#
+# Segreti / variabili da impostare nel repository DOPO l'approvazione di SignPath:
+#   secrets.SIGNPATH_API_TOKEN          token API (utente CI di SignPath)
+#   vars.SIGNPATH_ORGANIZATION_ID       ID organizzazione SignPath
+#   vars.SIGNPATH_PROJECT_SLUG          slug progetto (es. lumivent)
+#   vars.SIGNPATH_SIGNING_POLICY_SLUG   es. release-signing
+# Finche' non sono impostati, il workflow compila e pubblica i file NON firmati.
+
+name: build
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: write   # necessario per creare la release sui tag v*
+
+env:
+  DOTNET_CLI_TELEMETRY_OPTOUT: '1'
+  DOTNET_NOLOGO: '1'
+  OPENRGB_URL: https://codeberg.org/OpenRGB/OpenRGB/releases/download/release_1.1/OpenRGB_1.1_Windows_64_8e16de2.zip
+  OPENRGB_SIZE: '22019605'
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Build
+        run: dotnet build Lumivent.sln -c Release
+
+      - name: Publish (solo file di Lumivent, senza OpenRGB)
+        shell: pwsh
+        run: |
+          dotnet publish src/Lumivent.Cli/Lumivent.Cli.csproj -c Release -o out/lumivent
+          Copy-Item LICENSE, THIRD-PARTY-NOTICES.md out/lumivent
+
+      - name: Upload artifact da firmare
+        id: upload-unsigned
+        uses: actions/upload-artifact@v4
+        with:
+          name: lumivent-unsigned
+          path: out/lumivent
+          if-no-files-found: error
+
+      - name: Firma con SignPath
+        if: ${{ vars.SIGNPATH_ORGANIZATION_ID != '' && github.event_name != 'pull_request' }}
+        uses: signpath/github-action-submit-signing-request@v1
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: ${{ vars.SIGNPATH_PROJECT_SLUG }}
+          signing-policy-slug: ${{ vars.SIGNPATH_SIGNING_POLICY_SLUG }}
+          github-artifact-id: ${{ steps.upload-unsigned.outputs.artifact-id }}
+          wait-for-completion: true
+          output-artifact-directory: out/lumivent-signed
+
+      - name: Pacchetto finale (Lumivent + OpenRGB non modificato)
+        shell: pwsh
+        run: |
+          $src = if (Test-Path out/lumivent-signed) { 'out/lumivent-signed' } else { 'out/lumivent' }
+          New-Item -ItemType Directory -Force dist/Lumivent | Out-Null
+          Copy-Item "$src/*" dist/Lumivent -Recurse
+          Invoke-WebRequest $env:OPENRGB_URL -OutFile openrgb.zip
+          if ((Get-Item openrgb.zip).Length -ne [long]$env:OPENRGB_SIZE) { throw 'Dimensione OpenRGB inattesa' }
+          Expand-Archive openrgb.zip openrgb-tmp
+          $dir = Get-ChildItem openrgb-tmp -Directory | Select-Object -First 1
+          Copy-Item "$($dir.FullName)" dist/Lumivent/openrgb -Recurse
+          $signed = if ($src -eq 'out/lumivent-signed') { 'firmato' } else { 'NON firmato' }
+          Write-Host "Pacchetto: $signed"
+          Compress-Archive dist/Lumivent "Lumivent-${{ github.ref_name }}-win-x64.zip"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: lumivent-package
+          path: Lumivent-*.zip
+
+      - name: Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: Lumivent-*.zip

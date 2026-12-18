@@ -1,0 +1,8 @@
+bin/
+obj/
+dist/
+*.user
+.vs/
+*.pfx
+*.p12
+risultati*.txt
