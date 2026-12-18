@@ -75,7 +75,10 @@ public sealed class ConflictGuard : IDisposable
         }
         foreach (var path in _stoppedExePaths)
         {
-            try { Process.Start(new ProcessStartInfo(path) { UseShellExecute = true }); } catch { }
+            // GCC va riaperto come fa la sua attivita' pianificata: in background (-b), senza finestra.
+            var psi = new ProcessStartInfo(path) { UseShellExecute = true, WorkingDirectory = Path.GetDirectoryName(path)! };
+            if (Path.GetFileName(path).Equals("GCC.exe", StringComparison.OrdinalIgnoreCase)) psi.ArgumentList.Add("-b");
+            try { Process.Start(psi); } catch { }
         }
         _stoppedExePaths.Clear();
     }

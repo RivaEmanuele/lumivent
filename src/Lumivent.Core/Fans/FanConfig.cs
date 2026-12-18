@@ -1,4 +1,4 @@
-using System.Text.Json;
+﻿using System.Text.Json;
 using System.Text.Json.Serialization;
 using Lumivent.Core.Lighting;
 
@@ -41,9 +41,9 @@ public sealed class SafetySettings
 
     public void Validate()
     {
-        if (CriticalTemperature is < 60 or > 105) throw new InvalidDataException("CriticalTemperature deve essere tra 60 e 105 Â°C");
-        if (CriticalHysteresis is < 1 or > 30) throw new InvalidDataException("CriticalHysteresis deve essere tra 1 e 30 Â°C");
-        if (CalibrationAbortTemperature is < 50 or > 95) throw new InvalidDataException("CalibrationAbortTemperature deve essere tra 50 e 95 Â°C");
+        if (CriticalTemperature is < 60 or > 105) throw new InvalidDataException("CriticalTemperature deve essere tra 60 e 105 °C");
+        if (CriticalHysteresis is < 1 or > 30) throw new InvalidDataException("CriticalHysteresis deve essere tra 1 e 30 °C");
+        if (CalibrationAbortTemperature is < 50 or > 95) throw new InvalidDataException("CalibrationAbortTemperature deve essere tra 50 e 95 °C");
         if (StallSeconds is < 3 or > 120) throw new InvalidDataException("StallSeconds deve essere tra 3 e 120");
     }
 }
@@ -75,7 +75,7 @@ public sealed class FanProfile
         try { FanCurve.Validate(Curve.OrderBy(p => p.Temp).ToList()); }
         catch (ArgumentException ex) { throw new InvalidDataException($"curva di '{Name}': {ex.Message}"); }
         if (MinDuty is < 15 or > 100) throw new InvalidDataException($"MinDuty di '{Name}' deve essere tra 15 e 100 %");
-        if (HysteresisC is < 0 or > 15) throw new InvalidDataException($"HysteresisC di '{Name}' deve essere tra 0 e 15 Â°C");
+        if (HysteresisC is < 0 or > 15) throw new InvalidDataException($"HysteresisC di '{Name}' deve essere tra 0 e 15 °C");
         if (RampUpPerSecond is < 1 or > 100 || RampDownPerSecond is < 1 or > 100)
             throw new InvalidDataException($"velocita' di rampa di '{Name}' tra 1 e 100 %/s");
         if (Enabled && SourceSensorIds.Count == 0)
@@ -110,7 +110,9 @@ public static class ConfigStore
     {
         cfg.Validate();
         path ??= DefaultPath;
-        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        string dir = Path.GetDirectoryName(path)!;
+        if (string.Equals(path, DefaultPath, StringComparison.OrdinalIgnoreCase)) DataDirectorySecurity.Apply(dir);
+        Directory.CreateDirectory(dir);
         // Scrittura atomica: un'interruzione a meta' non lascia un file corrotto.
         string tmp = path + ".tmp";
         File.WriteAllText(tmp, JsonSerializer.Serialize(cfg, Json));

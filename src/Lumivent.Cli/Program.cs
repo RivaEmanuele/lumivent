@@ -1,4 +1,4 @@
-using System.Globalization;
+﻿using System.Globalization;
 using System.Security.Principal;
 using Lumivent.Core.Fans;
 using Lumivent.Core.Hardware;
@@ -112,7 +112,7 @@ void Sensors()
         {
             string v = r.Value is null ? "n/d" : r.Kind switch
             {
-                ReadingKind.Temperature => $"{r.Value:0.0} Â°C",
+                ReadingKind.Temperature => $"{r.Value:0.0} °C",
                 ReadingKind.FanRpm => $"{r.Value:0} RPM",
                 _ => $"{r.Value:0} %",
             };
@@ -275,7 +275,7 @@ async Task CalibrateCmd()
 
     Out($"Calibrazione di [{n}] {fan.Name}");
     Out("La ventola andra' al 100 %, poi scendera' fino a FERMARSI per qualche secondo, poi ripartira'.");
-    Out($"Durata 1-2 minuti. Si interrompe da sola se CPU/GPU superano {cfg.Safety.CalibrationAbortTemperature:0} Â°C. Ctrl+C per annullare.");
+    Out($"Durata 1-2 minuti. Si interrompe da sola se CPU/GPU superano {cfg.Safety.CalibrationAbortTemperature:0} °C. Ctrl+C per annullare.");
     if (!argList.Contains("--yes"))
     {
         Console.Write("Procedere? (s/N) ");
@@ -345,7 +345,7 @@ async Task FanRunCmd()
             {
                 Out($"{DateTime.Now:HH:mm:ss}{(ctl.CriticalActive ? "  *** TEMPERATURA CRITICA ***" : "")}");
                 foreach (var f in st)
-                    Out($"   {f.Name,-40} {f.State,-10} {f.Temperature,5:0.0} Â°C  obiettivo {f.TargetDuty,4:0}%  applicato {f.AppliedDuty,4:0}%  {f.Rpm,5:0} RPM  {f.Message}");
+                    Out($"   {f.Name,-40} {f.State,-10} {f.Temperature,5:0.0} °C  obiettivo {f.TargetDuty,4:0}%  applicato {f.AppliedDuty,4:0}%  {f.Rpm,5:0} RPM  {f.Message}");
             }
             try { await Task.Delay(1000, cts.Token); } catch (OperationCanceledException) { }
         }
@@ -380,7 +380,7 @@ void ProfilesCmd()
             EffectType.Breathing => $"respiro #{p.Color}, {p.PeriodSeconds:0.#} s",
             EffectType.ColorCycle => $"ciclo colori, {p.PeriodSeconds:0.#} s",
             EffectType.Rainbow => $"arcobaleno, {p.PeriodSeconds:0.#} s",
-            EffectType.Temperature => $"{p.TemperatureSource}: #{p.Color} a {p.MinTemperature:0} Â°C â†’ #{p.Color2} a {p.MaxTemperature:0} Â°C",
+            EffectType.Temperature => $"{p.TemperatureSource}: #{p.Color} a {p.MinTemperature:0} °C → #{p.Color2} a {p.MaxTemperature:0} °C",
             _ => "spento",
         };
         string mark = string.Equals(p.Name, ls.ActiveProfile, StringComparison.OrdinalIgnoreCase) ? "* " : "  ";

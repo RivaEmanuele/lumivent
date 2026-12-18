@@ -22,6 +22,8 @@ public sealed class Worker(ServiceState state, ILogger<Worker> logger) : Backgro
     {
         using var sensors = new SensorHub();
         logger.LogInformation("Lumivent avviato. Chip ventole: {Chip}", sensors.SuperIoName ?? "non rilevato");
+        if (!DataDirectorySecurity.Apply(Path.GetDirectoryName(ConfigStore.DefaultPath)!))
+            logger.LogWarning("Permessi della cartella di configurazione non aggiornati (servono i privilegi di amministratore)");
 
         LoadConfig(sensors);
         var lastLog = DateTime.MinValue;

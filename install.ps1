@@ -177,6 +177,14 @@ if ((Confirm-Step $StatePath 'Salva lo stato per la disinstallazione')) {
     New-Item -ItemType Directory -Force $DataDir | Out-Null
     $state | ConvertTo-Json | Set-Content $StatePath -Encoding UTF8
 }
+# In ProgramData ogni utente puo' creare file: la cartella della configurazione passa agli
+# Amministratori (SYSTEM e Amministratori controllo completo, Utenti sola lettura).
+if ((Confirm-Step $DataDir 'Proteggi la cartella della configurazione')) {
+    icacls.exe $DataDir /setowner '*S-1-5-32-544' /T /C /Q | Out-Null
+    icacls.exe $DataDir /reset /T /C /Q | Out-Null   # via i permessi aggiunti a mano: si eredita dalla cartella
+    icacls.exe $DataDir /inheritance:r /grant:r '*S-1-5-18:(OI)(CI)F' '*S-1-5-32-544:(OI)(CI)F' '*S-1-5-32-545:(OI)(CI)RX' /Q | Out-Null
+    if ($LASTEXITCODE -ne 0) { throw "icacls non e' riuscito a proteggere $DataDir" }
+}
 if (-not $NoStart) {
     if ((Confirm-Step $ServiceName 'Avvia il servizio')) {
         Step 'Avvio il servizio'

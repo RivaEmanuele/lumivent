@@ -13,6 +13,7 @@ public sealed class LightingHostedService(ServiceState state, ILogger<LightingHo
 {
     private static readonly TimeSpan IdleInterval = TimeSpan.FromMilliseconds(500);
     private static readonly TimeSpan StaticRefresh = TimeSpan.FromSeconds(30);
+    private static readonly TimeSpan HealthCheckInterval = TimeSpan.FromSeconds(5);
 
     private LightingController? _lc;
     private IReadOnlyList<(int Index, string Name, int LedCount)> _layout = [];
@@ -32,11 +33,16 @@ public sealed class LightingHostedService(ServiceState state, ILogger<LightingHo
         int runningVersion = -1;
         var clock = Stopwatch.StartNew();
         var lastFullSend = DateTime.MinValue;
+        var lastHealthCheck = DateTime.UtcNow;
         try
         {
             while (!ct.IsCancellationRequested)
             {
-                if (!host.IsRunning || _lc == null)
+                // Il controllo della porta apre una connessione: lo si fa ogni 5 s, non a ogni fotogramma.
+                // Nel frattempo un OpenRGB chiuso si nota comunque dall'errore di invio.
+                bool checkNow = DateTime.UtcNow - lastHealthCheck >= HealthCheckInterval;
+                if (checkNow) lastHealthCheck = DateTime.UtcNow;
+                if (_lc == null || (checkNow && !host.IsRunning))
                 {
                     await ConnectAsync(host, ct);
                     runningVersion = -1; // dopo una riconnessione si reinvia tutto

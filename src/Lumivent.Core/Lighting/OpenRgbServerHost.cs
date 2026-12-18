@@ -67,6 +67,9 @@ public sealed class OpenRgbServerHost : IDisposable
             CreateNoWindow = true,
         };
         psi.ArgumentList.Add("--server");
+        // Solo questo PC: e' gia' il valore predefinito di OpenRGB 1.x, ma lo rendiamo esplicito.
+        psi.ArgumentList.Add("--server-host");
+        psi.ArgumentList.Add("127.0.0.1");
         psi.ArgumentList.Add("--server-port");
         psi.ArgumentList.Add(_port.ToString());
         psi.ArgumentList.Add("--noautoconnect");
