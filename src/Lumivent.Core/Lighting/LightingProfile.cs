@@ -66,7 +66,8 @@ public sealed class LightingProfile
         if (Brightness is < 0 or > 100) throw new InvalidDataException($"profilo '{Name}': Brightness tra 0 e 100");
         if (MinTemperature is < 0 or > 110 || MaxTemperature is < 0 or > 110 || MinTemperature >= MaxTemperature)
             throw new InvalidDataException($"profilo '{Name}': temperature tra 0 e 110 °C, minima inferiore alla massima");
-        if (Devices?.Any(d => d is < 0 or > 255) == true)
+        // 0-255 dispositivi OpenRGB, 1000 = scheda video gestita direttamente da Lumivent.
+        if (Devices?.Any(d => d is < 0 or > 1000) == true)
             throw new InvalidDataException($"profilo '{Name}': indice dispositivo non valido");
     }
 }

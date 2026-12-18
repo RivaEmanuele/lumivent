@@ -92,6 +92,36 @@ public sealed class IpcHostedService(ServiceState state, ILogger<IpcHostedServic
                 return new IpcResponse(true, Message: $"modalita' ventole {mode}");
             }
 
+            case IpcProtocol.Commands.Lighting:
+            {
+                if (req.Lighting is not { } p) return IpcResponse.Fail("manca l'effetto da applicare");
+                p.Name = string.IsNullOrWhiteSpace(p.Name) ? "Personalizzato" : p.Name.Trim();
+                if (p.Name.Length > 40) return IpcResponse.Fail("nome del profilo troppo lungo (massimo 40 caratteri)");
+                try { p.Validate(); }
+                catch (InvalidDataException ex) { return IpcResponse.Fail(ex.Message); }
+
+                LightingSettings settings;
+                await ConfigWrite.WaitAsync(ct);
+                try
+                {
+                    var cfg = ConfigStore.TryLoad() ?? new LumiventConfig();
+                    int i = cfg.Lighting.Profiles.FindIndex(x => string.Equals(x.Name, p.Name, StringComparison.OrdinalIgnoreCase));
+                    if (i >= 0) cfg.Lighting.Profiles[i] = p; else cfg.Lighting.Profiles.Add(p);
+                    cfg.Lighting.ActiveProfile = p.Name;
+                    ConfigStore.Save(cfg);
+                    settings = cfg.Lighting;
+                }
+                catch (Exception ex)
+                {
+                    logger.LogWarning(ex, "Effetto luci non salvato");
+                    return IpcResponse.Fail("effetto non salvato: " + ex.Message);
+                }
+                finally { ConfigWrite.Release(); }
+                state.ApplyLightingSettings(settings);
+                logger.LogInformation("Effetto luci dall'app: {Profile} ({Effect})", p.Name, p.Effect);
+                return new IpcResponse(true, Message: $"profilo '{p.Name}' attivo");
+            }
+
             default:
                 return IpcResponse.Fail($"comando sconosciuto: {req.Command}");
         }

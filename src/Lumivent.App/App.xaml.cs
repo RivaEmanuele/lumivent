@@ -146,6 +146,20 @@ public partial class App : System.Windows.Application
         return resp;
     }
 
+    public async Task<IpcResponse> SendFanModeAsync(FanMode mode)
+    {
+        var resp = await IpcClient.SendAsync(new IpcRequest(IpcProtocol.Commands.FanMode, FanMode: mode));
+        if (!resp.Ok) Balloon("Ventole", resp.Error ?? "comando non riuscito", Forms.ToolTipIcon.Warning);
+        return resp;
+    }
+
+    public async Task<IpcResponse> SendLightingAsync(Core.Lighting.LightingProfile profile)
+    {
+        var resp = await IpcClient.SendAsync(new IpcRequest(IpcProtocol.Commands.Lighting, Lighting: profile), timeout: TimeSpan.FromSeconds(10));
+        if (!resp.Ok) Balloon("Luci", resp.Error ?? "comando non riuscito", Forms.ToolTipIcon.Warning);
+        return resp;
+    }
+
     public async Task<IpcResponse> ReloadAsync()
     {
         var resp = await IpcClient.SendAsync(new IpcRequest(IpcProtocol.Commands.ReloadConfig));

@@ -56,7 +56,7 @@ public sealed class ServiceState
             lock (_lock)
                 return new StatusSnapshot(DateTime.UtcNow, _cpu, _gpu, _critical, _fans, _fanControl,
                     _lightingAvailable, _devices, _activeLighting?.Name,
-                    _lightingSettings.Profiles.Select(p => p.Name).ToList(), _fanMode);
+                    _lightingSettings.Profiles.Select(p => p.Name).ToList(), _fanMode, _activeLighting);
         }
     }
 
