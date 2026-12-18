@@ -76,7 +76,11 @@ jobs:
           $src = if (Test-Path out/lumivent-signed) { 'out/lumivent-signed' } else { 'out/lumivent' }
           New-Item -ItemType Directory -Force dist/Lumivent | Out-Null
           Copy-Item "$src/*" dist/Lumivent -Recurse
-          Invoke-WebRequest $env:OPENRGB_URL -OutFile openrgb.zip
+          # Codeberg a volte risponde 503: fino a 6 tentativi
+          for ($i = 1; $i -le 6; $i++) {
+            try { Invoke-WebRequest $env:OPENRGB_URL -OutFile openrgb.zip; break }
+            catch { if ($i -eq 6) { throw }; Write-Warning "Download OpenRGB non riuscito (tentativo $i): $($_.Exception.Message)"; Start-Sleep (20 * $i) }
+          }
           if ((Get-Item openrgb.zip).Length -ne [long]$env:OPENRGB_SIZE) { throw 'Dimensione OpenRGB inattesa' }
           Expand-Archive openrgb.zip openrgb-tmp
           $dir = Get-ChildItem openrgb-tmp -Directory | Select-Object -First 1
