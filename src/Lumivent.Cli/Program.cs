@@ -10,7 +10,7 @@ using Lumivent.Core.SystemTools;
 //   lumivent status                         stato: diritti, conflitti, OpenRGB
 //   lumivent sensors                        temperature, RPM e stato PWM (sola lettura)
 //   lumivent devices [--stop-conflicts]     dispositivi RGB rilevati da OpenRGB
-//   lumivent color RRGGBB [--device N] [--stop-conflicts]   colore fisso
+//   lumivent color RRGGBB [--device N] [--seconds S] [--stop-conflicts]   colore fisso (OpenRGB resta acceso S s, default 3)
 //   lumivent test [--stop-conflicts]        test completo Fase 1 (status + sensors + devices)
 // Ventole (Fase 2):
 //   lumivent fan-config [--force] [--include-gpu]   crea la configurazione (tutte le ventole disattivate)
@@ -153,7 +153,7 @@ async Task<LightingController> ConnectLighting()
     await host.StartAsync(TimeSpan.FromSeconds(30));
     var lc = new LightingController();
     int n = await lc.WaitForDetectionAsync(TimeSpan.FromSeconds(40), TimeSpan.FromSeconds(3));
-    Out($"Connesso (protocollo SDK v{lc.ProtocolVersion}), dispositivi rilevati: {n}");
+    Out($"Connesso a OpenRGB, dispositivi rilevati: {n}");
     return lc;
 }
 
@@ -179,7 +179,12 @@ async Task SetColor()
         throw new ArgumentException($"colore non valido: {hex} (formato RRGGBB, es. FF0000)");
     using var lc = await ConnectLighting();
     int n = lc.SetStaticColor((byte)(rgb >> 16), (byte)(rgb >> 8), (byte)rgb, onlyDevice);
-    Out($"Colore #{hex.ToUpperInvariant()} applicato a {n} dispositivi.");
+    Out($"Colore #{hex.ToUpperInvariant()} inviato a {n} dispositivi.");
+    // OpenRGB applica i comandi in modo asincrono: se lo si chiude subito, i colori possono
+    // non arrivare ai dispositivi. Si attende un poco (o quanto chiesto con --seconds).
+    int seconds = int.TryParse(GetOption("--seconds"), out var s) && s > 0 ? s : 3;
+    Out($"Attendo {seconds} s prima di chiudere OpenRGB...");
+    await Task.Delay(TimeSpan.FromSeconds(seconds));
 }
 
 // ---------------------------------------------------------------------------------
