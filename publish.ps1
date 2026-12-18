@@ -1,4 +1,4 @@
-<#
+﻿<#
 .SYNOPSIS
   Pubblica Lumivent (autonomo, win-x64) e, con -Sign, firma tutti i file di Lumivent.
 
@@ -73,9 +73,12 @@ function Get-SigningCert {
 Write-Host "Pubblico Lumivent in: $Output" -ForegroundColor Cyan
 & $dotnet publish (Join-Path $root 'src\Lumivent.Cli\Lumivent.Cli.csproj') -c Release -o $Output -v q -nologo
 if ($LASTEXITCODE -ne 0) { throw 'dotnet publish fallito' }
+# L'app per ultima: alcune librerie condivise (es. System.CodeDom) hanno nell'app la versione piu' recente.
+& $dotnet publish (Join-Path $root 'src\Lumivent.Service\Lumivent.Service.csproj') -c Release -o $Output -v q -nologo
+if ($LASTEXITCODE -ne 0) { throw 'dotnet publish (servizio) fallito' }
 & $dotnet publish (Join-Path $root 'src\Lumivent.App\Lumivent.App.csproj') -c Release -o $Output -v q -nologo
 if ($LASTEXITCODE -ne 0) { throw 'dotnet publish (app) fallito' }
-Copy-Item (Join-Path $root 'LICENSE'), (Join-Path $root 'THIRD-PARTY-NOTICES.md') $Output -Force
+Copy-Item (Join-Path $root 'LICENSE'), (Join-Path $root 'THIRD-PARTY-NOTICES.md'), (Join-Path $root 'install.ps1'), (Join-Path $root 'uninstall.ps1') $Output -Force
 
 # --- 2. OpenRGB (non modificato) ---
 if (-not $OpenRgbDir) {

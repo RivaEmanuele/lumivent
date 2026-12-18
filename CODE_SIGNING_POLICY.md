@@ -4,9 +4,16 @@ Free code signing provided by [SignPath.io](https://about.signpath.io), certific
 
 ## Cosa viene firmato
 
-Solo i file prodotti da questo repository (`lumivent.exe`, `lumivent.dll`, `Lumivent.Core.dll`) e le librerie
-di terze parti incluse nel pacchetto (vedi [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md)).
-OpenRGB è distribuito **senza modifiche e senza ri-firma**.
+Solo i file prodotti da questo repository:
+
+- `lumivent.exe`, `lumivent.dll` (strumento a riga di comando)
+- `LumiventApp.exe`, `LumiventApp.dll` (app nell'area di notifica)
+- `Lumivent.Service.exe`, `Lumivent.Service.dll` (servizio Windows)
+- `Lumivent.Core.dll` (libreria comune)
+- `install.ps1`, `uninstall.ps1` (script di installazione)
+
+Le librerie di terze parti incluse nel pacchetto (vedi [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md))
+e OpenRGB sono distribuiti **senza modifiche e senza ri-firma**; i file del runtime .NET sono già firmati da Microsoft.
 
 Tutti i file firmati sono compilati da GitHub Actions a partire dal codice pubblico di questo repository
 ([workflow](.github/workflows/build.yml)). Nessun file compilato in locale viene firmato.

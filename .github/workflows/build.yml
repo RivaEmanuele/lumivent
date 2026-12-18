@@ -1,4 +1,4 @@
-﻿# Compila Lumivent su GitHub Actions e, quando SignPath e' configurato, firma i file.
+# Compila Lumivent su GitHub Actions e, quando SignPath e' configurato, firma i file.
 # Firma gratuita per progetti open source: https://signpath.org
 #
 # Segreti / variabili da impostare nel repository DOPO l'approvazione di SignPath:
@@ -46,8 +46,9 @@ jobs:
         shell: pwsh
         run: |
           dotnet publish src/Lumivent.Cli/Lumivent.Cli.csproj -c Release -o out/lumivent
+          dotnet publish src/Lumivent.Service/Lumivent.Service.csproj -c Release -o out/lumivent
           dotnet publish src/Lumivent.App/Lumivent.App.csproj -c Release -o out/lumivent
-          Copy-Item LICENSE, THIRD-PARTY-NOTICES.md out/lumivent
+          Copy-Item LICENSE, THIRD-PARTY-NOTICES.md, install.ps1, uninstall.ps1 out/lumivent
 
       - name: Upload artifact da firmare
         id: upload-unsigned

@@ -4,15 +4,20 @@ Controllo unificato di **illuminazione RGB** e **ventole** per Windows, indipend
 Nasce per sostituire i software dei produttori (es. GIGABYTE Control Center) quando più programmi
 si contendono lo stesso hardware (SMBus) e causano conflitti fra marche diverse (es. RAM Corsair su scheda Gigabyte).
 
-> Stato: **in sviluppo (Fase 1)** — strumento a riga di comando per rilevamento dispositivi e lettura sensori.
+> Stato: **in sviluppo** — luci, effetti, ventole, app e installazione sono scritti e coperti da test automatici;
+> la prova completa sull'hardware attende i file firmati.
+
+**[Code signing policy](CODE_SIGNING_POLICY.md)** — Free code signing provided by [SignPath.io](https://about.signpath.io),
+certificate by [SignPath Foundation](https://signpath.org).
 
 ## Come funziona
 
 | Componente | Ruolo |
 |---|---|
-| `Lumivent.Core` | Libreria: gestione server OpenRGB, client SDK, lettura sensori, gestione conflitti |
-| `Lumivent.Cli` (`lumivent.exe`) | Strumento di test: `status`, `sensors`, `devices`, `color`, `test` |
-| `Lumivent.Service` | Servizio Windows (in sviluppo): luci e curve ventole sempre attive |
+| `Lumivent.Core` | Libreria: gestione server OpenRGB, client SDK, effetti luce, sensori, motore ventole, canale IPC |
+| `Lumivent.Service` (`Lumivent.Service.exe`) | Servizio Windows: luci e curve ventole sempre attive |
+| `Lumivent.App` (`LumiventApp.exe`) | App con icona nell'area di notifica: stato, profili luci, colori |
+| `Lumivent.Cli` (`lumivent.exe`) | Strumento a riga di comando: test, configurazione e calibrazione ventole, profili |
 
 - **Luci**: tramite [OpenRGB](https://openrgb.org) in modalità server (SDK, porta locale 6742).
 - **Sensori e ventole**: tramite [LibreHardwareMonitorLib](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor) e il driver [PawnIO](https://pawnio.eu).
@@ -124,10 +129,42 @@ I profili stanno nella sezione `Lighting` di `config.json` (colori `RRGGBB`, `Pe
 si inviano solo i fotogrammi cambiati, al massimo `FrameRate` volte al secondo (predefinito 15).
 Un colore scelto a mano dall'app vale fino al prossimo cambio di profilo e non viene salvato.
 
+## Installazione (Fase 5)
+
+Scarica lo zip dalla pagina [Releases](https://github.com/RivaEmanuele/lumivent/releases), estrailo e,
+da un PowerShell **come amministratore** nella cartella estratta:
+
+```powershell
+.\install.ps1 -WhatIf              # prova: mostra cosa farebbe, senza cambiare nulla
+.\install.ps1                      # installa in C:\Program Files\Lumivent e avvia servizio e app
+```
+
+L'installazione registra il servizio **Lumivent** (avvio automatico ritardato, riavvio dopo un errore)
+e avvia l'app nell'area di notifica a ogni accesso. Le ventole restano al BIOS finche' non le configuri.
+
+Per eliminare i conflitti sullo SMBus si possono disattivare, **solo se lo chiedi**, i programmi che
+si contendono l'hardware. Lo stato originale viene salvato e `uninstall.ps1` lo ripristina:
+
+| Opzione | Effetto |
+|---|---|
+| `-DisableGccAutostart` | GIGABYTE Control Center non parte piu' all'accesso |
+| `-DisableGccRgbModules` | rinomina i moduli `RGBMemory` e `RGBMotherboard` di GIGABYTE Control Center |
+| `-DisableCorsairService` | disattiva *Corsair Device Control Service* (iCUE non controllera' piu' la RAM) |
+
+```powershell
+.\uninstall.ps1                    # rimuove servizio, app e avvio automatico; ripristina i programmi disattivati
+.\uninstall.ps1 -RemoveConfig      # ... e cancella anche la configurazione
+```
+
+Con Smart App Control attivo, Windows blocca i programmi non firmati: `install.ps1` si rifiuta di
+installare un pacchetto non firmato (salvo `-Force`). Gli script non usano funzioni .NET dirette,
+quindi funzionano anche nella modalita' ristretta che Windows applica agli script non firmati.
+
 ## Firma del codice
 
 Le release sono compilate da GitHub Actions e firmate tramite SignPath Foundation:
-vedi [CODE_SIGNING_POLICY.md](CODE_SIGNING_POLICY.md).
+vedi la [Code signing policy](CODE_SIGNING_POLICY.md).
+Free code signing provided by [SignPath.io](https://about.signpath.io), certificate by [SignPath Foundation](https://signpath.org).
 
 ## Licenza
 
