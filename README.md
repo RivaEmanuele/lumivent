@@ -95,6 +95,35 @@ App e servizio comunicano con una *named pipe* locale (`\\.\pipe\Lumivent`): acc
 del PC, negata dalla rete. Dall'app si possono cambiare i colori e far rileggere la configurazione,
 ma la configurazione delle ventole resta modificabile solo dagli amministratori.
 
+## Effetti e profili luci (Fase 4)
+
+Il servizio esegue il **profilo luci attivo** su tutti i dispositivi (o solo su quelli indicati).
+Finche' non scegli un profilo, Lumivent **non tocca le luci**.
+
+| Effetto | Descrizione |
+|---|---|
+| `Static` | colore fisso |
+| `Breathing` | il colore si accende e si spegne lentamente |
+| `ColorCycle` | tutti i LED cambiano tinta insieme |
+| `Rainbow` | arcobaleno che scorre lungo i LED |
+| `Temperature` | dal colore freddo al colore caldo secondo la temperatura di CPU o GPU |
+| `Off` | LED spenti |
+
+Profili predefiniti: *Bianco*, *Respiro blu*, *Ciclo colori*, *Arcobaleno*, *Temperatura CPU*, *Spento*.
+Si scelgono dall'app (finestra o menu dell'icona) o con:
+
+```powershell
+lumivent profiles                  # elenco
+lumivent profile "Arcobaleno"      # attiva nel servizio (ricordato al riavvio)
+lumivent profile --none            # Lumivent smette di gestire le luci
+lumivent effect "Respiro blu" --seconds 20 --stop-conflicts   # prova senza servizio (amministratore)
+```
+
+I profili stanno nella sezione `Lighting` di `config.json` (colori `RRGGBB`, `PeriodSeconds`, `Brightness`,
+`MinTemperature`/`MaxTemperature`, `Devices` con gli indici OpenRGB). Per non intasare lo SMBus della RAM
+si inviano solo i fotogrammi cambiati, al massimo `FrameRate` volte al secondo (predefinito 15).
+Un colore scelto a mano dall'app vale fino al prossimo cambio di profilo e non viene salvato.
+
 ## Firma del codice
 
 Le release sono compilate da GitHub Actions e firmate tramite SignPath Foundation:

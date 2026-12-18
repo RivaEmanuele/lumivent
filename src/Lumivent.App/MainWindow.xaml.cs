@@ -77,7 +77,30 @@ public partial class MainWindow : Window
             foreach (var d in s.LightingDevices) DeviceBox.Items.Add(d);
             DeviceBox.SelectedIndex = 0;
         }
-        LightText.Text = s.LightingAvailable ? "" : "OpenRGB non attivo";
+        var profiles = s.LightingProfiles ?? [];
+        if (!profiles.SequenceEqual(_shownProfiles))
+        {
+            _shownProfiles = profiles;
+            object? keep = ProfileBox.SelectedItem;
+            ProfileBox.Items.Clear();
+            ProfileBox.Items.Add(NoProfile);
+            foreach (var p in profiles) ProfileBox.Items.Add(p);
+            ProfileBox.SelectedItem = keep is string k && (k == NoProfile || profiles.Contains(k)) ? k : s.ActiveLightingProfile ?? NoProfile;
+            if (ProfileBox.SelectedItem == null) ProfileBox.SelectedIndex = 0;
+        }
+        ActiveProfileText.Text = "In uso: " + (s.ActiveLightingProfile ?? "nessuno (luci non gestite)");
+        if (!s.LightingAvailable && LightText.Text.Length == 0) LightText.Text = "OpenRGB non attivo";
+    }
+
+    private const string NoProfile = "Nessuno (non gestire le luci)";
+    private IReadOnlyList<string> _shownProfiles = [];
+
+    private async void ActivateProfile_Click(object sender, RoutedEventArgs e)
+    {
+        string? name = ProfileBox.SelectedItem as string;
+        var resp = await _app.SendProfileAsync(name == NoProfile ? null : name);
+        LightText.Text = resp.Ok ? resp.Message ?? "Fatto." : resp.Error ?? "Comando non riuscito.";
+        await _app.PollAsync();
     }
 
     private static string T(float? t) => t is { } v ? $"{v:0.0} °C" : "n/d";

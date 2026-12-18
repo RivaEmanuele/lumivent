@@ -1,3 +1,4 @@
+using Lumivent.Core.Fans;
 using Lumivent.Core.Ipc;
 using Lumivent.Core.Lighting;
 
@@ -6,6 +7,8 @@ namespace Lumivent.Service;
 /// <summary>Riceve i comandi dell'app sulla named pipe "Lumivent".</summary>
 public sealed class IpcHostedService(ServiceState state, ILogger<IpcHostedService> logger) : BackgroundService
 {
+    private static readonly SemaphoreSlim ConfigWrite = new(1, 1);
+
     protected override async Task ExecuteAsync(CancellationToken ct)
     {
         var server = new IpcServer(HandleAsync, IpcProtocol.PipeName, IpcServer.DefaultSecurity());
@@ -26,36 +29,67 @@ public sealed class IpcHostedService(ServiceState state, ILogger<IpcHostedServic
 
             case IpcProtocol.Commands.ReloadConfig:
                 state.RequestReload();
-                logger.LogInformation("Richiesta di ricaricare la configurazione ventole");
+                logger.LogInformation("Richiesta di ricaricare la configurazione");
                 return new IpcResponse(true, Message: "configurazione in ricaricamento");
 
             case IpcProtocol.Commands.Color:
-                if (!IpcProtocol.TryParseColor(req.Color, out byte r, out byte g, out byte b))
+            {
+                // Colore manuale: sostituisce il profilo attivo finche' non se ne sceglie un altro (non viene salvato).
+                if (!Rgb.TryParse(req.Color, out var color))
                     return IpcResponse.Fail("colore non valido (formato RRGGBB)");
                 if (req.Device is < 0 or > 255)
                     return IpcResponse.Fail("dispositivo non valido");
-                if (!state.Snapshot.LightingAvailable)
-                    return IpcResponse.Fail("OpenRGB non e' attivo");
-                await state.LightingLock.WaitAsync(ct);
-                try
+                var manual = new LightingProfile
                 {
-                    int n = await Task.Run(() =>
-                    {
-                        using var lc = new LightingController();
-                        return lc.SetStaticColor(r, g, b, req.Device);
-                    }, ct);
-                    logger.LogInformation("Colore #{Color} applicato a {Count} dispositivi", req.Color, n);
-                    return new IpcResponse(true, Message: $"colore applicato a {n} dispositivi");
-                }
-                catch (Exception ex) when (ex is not OperationCanceledException)
+                    Name = "Colore manuale #" + color.ToHex(),
+                    Effect = EffectType.Static,
+                    Color = color.ToHex(),
+                    Devices = req.Device is { } d ? [d] : null,
+                };
+                state.SetActiveLighting(manual);
+                logger.LogInformation("Colore manuale #{Color} (dispositivo {Device})", color.ToHex(), req.Device?.ToString() ?? "tutti");
+                return new IpcResponse(true, Message: state.LightingAvailable
+                    ? $"colore #{color.ToHex()} impostato"
+                    : $"colore #{color.ToHex()} impostato: verra' applicato quando OpenRGB sara' attivo");
+            }
+
+            case IpcProtocol.Commands.Profile:
+            {
+                string? name = string.IsNullOrWhiteSpace(req.Profile) ? null : req.Profile.Trim();
+                LightingProfile? profile = null;
+                if (name != null)
                 {
-                    logger.LogWarning(ex, "Comando colore non riuscito");
-                    return IpcResponse.Fail("OpenRGB non ha accettato il comando: " + ex.Message);
+                    profile = state.LightingSettings.Find(name);
+                    if (profile == null) return IpcResponse.Fail($"profilo luci inesistente: {name}");
                 }
-                finally { state.LightingLock.Release(); }
+                state.SetActiveLighting(profile);
+                string? saveError = await SaveActiveProfileAsync(profile?.Name, ct);
+                logger.LogInformation("Profilo luci scelto dall'app: {Profile}", profile?.Name ?? "nessuno");
+                string msg = profile == null ? "luci non piu' gestite da Lumivent" : $"profilo '{profile.Name}' attivo";
+                return new IpcResponse(true, Message: saveError == null ? msg : $"{msg} (non salvato: {saveError})");
+            }
 
             default:
                 return IpcResponse.Fail($"comando sconosciuto: {req.Command}");
         }
+    }
+
+    /// <summary>Ricorda il profilo scelto anche dopo il riavvio. Restituisce un messaggio d'errore o null.</summary>
+    private async Task<string?> SaveActiveProfileAsync(string? name, CancellationToken ct)
+    {
+        await ConfigWrite.WaitAsync(ct);
+        try
+        {
+            var cfg = ConfigStore.TryLoad() ?? new LumiventConfig();
+            cfg.Lighting.ActiveProfile = name;
+            ConfigStore.Save(cfg);
+            return null;
+        }
+        catch (Exception ex)
+        {
+            logger.LogWarning(ex, "Profilo luci non salvato nella configurazione");
+            return ex.Message;
+        }
+        finally { ConfigWrite.Release(); }
     }
 }

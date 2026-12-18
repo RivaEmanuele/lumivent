@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Security.Principal;
 using Lumivent.Core.Fans;
 using Lumivent.Core.Hardware;
+using Lumivent.Core.Ipc;
 using Lumivent.Core.Lighting;
 using Lumivent.Core.SystemTools;
 
@@ -17,6 +18,10 @@ using Lumivent.Core.SystemTools;
 //   lumivent calibrate N [--yes]            misura la ventola N (1-2 minuti), poi la restituisce al BIOS
 //   lumivent fan-enable N | fan-disable N   attiva/disattiva il controllo di Lumivent sulla ventola N
 //   lumivent fan-run [--seconds S]          applica le curve in primo piano (Ctrl+C = tutto torna al BIOS)
+// Luci (Fase 4):
+//   lumivent profiles                       elenco dei profili luci
+//   lumivent profile NOME | --none          attiva un profilo nel servizio (--none = luci non gestite)
+//   lumivent effect NOME [--seconds S] [--stop-conflicts]   prova un profilo in primo piano, senza servizio
 // Opzioni: --keep-server lascia OpenRGB in esecuzione alla fine; --report FILE salva l'output.
 
 CultureInfo.CurrentCulture = CultureInfo.GetCultureInfo("it-IT");
@@ -48,6 +53,9 @@ try
         case "fan-enable": RequireAdmin(); FanEnableCmd(true); break;
         case "fan-disable": RequireAdmin(); FanEnableCmd(false); break;
         case "fan-run": RequireAdmin(); await FanRunCmd(); break;
+        case "profiles": ProfilesCmd(); break;
+        case "profile": await ProfileCmd(); break;
+        case "effect": RequireAdmin(); await EffectCmd(); break;
         default: Out($"Comando sconosciuto: {command}"); exitCode = 2; break;
     }
 }
@@ -104,7 +112,7 @@ void Sensors()
         {
             string v = r.Value is null ? "n/d" : r.Kind switch
             {
-                ReadingKind.Temperature => $"{r.Value:0.0} °C",
+                ReadingKind.Temperature => $"{r.Value:0.0} Â°C",
                 ReadingKind.FanRpm => $"{r.Value:0} RPM",
                 _ => $"{r.Value:0} %",
             };
@@ -222,6 +230,9 @@ void FanConfigCmd()
     string? cpu = FindTemp(readings, "Core (Tctl");
     string? gpu = FindTemp(readings, "GPU Core");
     var cfg = DefaultConfig.Create(new LhmFanHardware(hub), cpu, gpu != null ? [gpu] : [], argList.Contains("--include-gpu"));
+    // Con --force si rifanno le ventole ma si conservano i profili luci.
+    try { if (ConfigStore.TryLoad() is { } old) cfg.Lighting = old.Lighting; }
+    catch (Exception ex) { Out($"Configurazione precedente illeggibile ({ex.Message}): profili luci ripristinati."); }
     ConfigStore.Save(cfg);
     Out($"Configurazione creata: {ConfigStore.DefaultPath}");
     Out($"Sensore CPU: {cpu ?? "NON TROVATO"}  |  sorveglianza critica: {string.Join(", ", cfg.Safety.CriticalSensorIds)}");
@@ -264,7 +275,7 @@ async Task CalibrateCmd()
 
     Out($"Calibrazione di [{n}] {fan.Name}");
     Out("La ventola andra' al 100 %, poi scendera' fino a FERMARSI per qualche secondo, poi ripartira'.");
-    Out($"Durata 1-2 minuti. Si interrompe da sola se CPU/GPU superano {cfg.Safety.CalibrationAbortTemperature:0} °C. Ctrl+C per annullare.");
+    Out($"Durata 1-2 minuti. Si interrompe da sola se CPU/GPU superano {cfg.Safety.CalibrationAbortTemperature:0} Â°C. Ctrl+C per annullare.");
     if (!argList.Contains("--yes"))
     {
         Console.Write("Procedere? (s/N) ");
@@ -334,7 +345,7 @@ async Task FanRunCmd()
             {
                 Out($"{DateTime.Now:HH:mm:ss}{(ctl.CriticalActive ? "  *** TEMPERATURA CRITICA ***" : "")}");
                 foreach (var f in st)
-                    Out($"   {f.Name,-40} {f.State,-10} {f.Temperature,5:0.0} °C  obiettivo {f.TargetDuty,4:0}%  applicato {f.AppliedDuty,4:0}%  {f.Rpm,5:0} RPM  {f.Message}");
+                    Out($"   {f.Name,-40} {f.State,-10} {f.Temperature,5:0.0} Â°C  obiettivo {f.TargetDuty,4:0}%  applicato {f.AppliedDuty,4:0}%  {f.Rpm,5:0} RPM  {f.Message}");
             }
             try { await Task.Delay(1000, cts.Token); } catch (OperationCanceledException) { }
         }
@@ -346,4 +357,92 @@ async Task FanRunCmd()
         AppDomain.CurrentDomain.ProcessExit -= onExit;
         Out("Tutte le ventole restituite al BIOS.");
     }
+}
+
+// ---------------------------------------------------------------------------------
+// Luci (Fase 4)
+
+LightingSettings LoadLightingSettings()
+{
+    try { return ConfigStore.TryLoad()?.Lighting ?? new LightingSettings(); }
+    catch (Exception ex) { Out($"ATTENZIONE: configurazione non valida ({ex.Message}): uso i profili predefiniti."); return new LightingSettings(); }
+}
+
+void ProfilesCmd()
+{
+    var ls = LoadLightingSettings();
+    Out("=== Profili luci ===");
+    foreach (var p in ls.Profiles)
+    {
+        string detail = p.Effect switch
+        {
+            EffectType.Static => $"fisso #{p.Color}",
+            EffectType.Breathing => $"respiro #{p.Color}, {p.PeriodSeconds:0.#} s",
+            EffectType.ColorCycle => $"ciclo colori, {p.PeriodSeconds:0.#} s",
+            EffectType.Rainbow => $"arcobaleno, {p.PeriodSeconds:0.#} s",
+            EffectType.Temperature => $"{p.TemperatureSource}: #{p.Color} a {p.MinTemperature:0} Â°C â†’ #{p.Color2} a {p.MaxTemperature:0} Â°C",
+            _ => "spento",
+        };
+        string mark = string.Equals(p.Name, ls.ActiveProfile, StringComparison.OrdinalIgnoreCase) ? "* " : "  ";
+        Out($"{mark}{p.Name,-22} {detail}, luminosita' {p.Brightness}%{(p.Devices is { } d ? $", dispositivi {string.Join(",", d)}" : "")}");
+    }
+    Out($"(* = attivo; i profili si modificano in {ConfigStore.DefaultPath}, poi 'Ricarica configurazione')");
+}
+
+async Task ProfileCmd()
+{
+    string? name = argList.Contains("--none") ? null
+        : Positional(1) ?? throw new ArgumentException("uso: lumivent profile NOME  oppure  lumivent profile --none");
+    var resp = await IpcClient.SendAsync(new IpcRequest(IpcProtocol.Commands.Profile, Profile: name));
+    if (!resp.Ok) throw new InvalidOperationException(resp.Error ?? "comando non riuscito");
+    Out(resp.Message ?? "Fatto.");
+}
+
+async Task EffectCmd()
+{
+    var ls = LoadLightingSettings();
+    string name = Positional(1) ?? throw new ArgumentException("uso: lumivent effect NOME [--seconds S]");
+    var profile = ls.Find(name) ?? throw new ArgumentException($"profilo inesistente: {name} (vedi 'lumivent profiles')");
+    int seconds = int.TryParse(GetOption("--seconds"), out var s) && s > 0 ? s : 20;
+
+    using var lc = await ConnectLighting();
+    var layout = lc.GetLedLayout().Where(d => d.LedCount > 0 && (profile.Devices == null || profile.Devices.Contains(d.Index))).ToList();
+    foreach (var d in layout) lc.PrepareDirect(d.Index);
+
+    SensorHub? hub = null;
+    if (profile.Effect == EffectType.Temperature) hub = OpenHub();
+    string tempName = profile.TemperatureSource == TemperatureSource.Gpu ? "GPU Core" : "Core (Tctl";
+
+    Out($"Profilo '{profile.Name}' su {layout.Count} dispositivi per {seconds} s (Ctrl+C per fermare)...");
+    using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(seconds));
+    ConsoleCancelEventHandler onCancel = (_, e) => { e.Cancel = true; cts.Cancel(); };
+    Console.CancelKeyPress += onCancel;
+    try
+    {
+        var sw = System.Diagnostics.Stopwatch.StartNew();
+        var last = new Dictionary<int, Rgb[]>();
+        while (!cts.IsCancellationRequested)
+        {
+            float? temp = null;
+            if (hub != null)
+            {
+                hub.Update();
+                temp = hub.Read().FirstOrDefault(r => r.Kind == ReadingKind.Temperature && r.Name.StartsWith(tempName))?.Value;
+            }
+            foreach (var d in layout)
+            {
+                var frame = EffectEngine.Render(profile, d.LedCount, sw.Elapsed.TotalSeconds, temp);
+                if (last.TryGetValue(d.Index, out var prev) && prev.AsSpan().SequenceEqual(frame)) continue;
+                lc.SetLeds(d.Index, frame);
+                last[d.Index] = frame;
+            }
+            try { await Task.Delay(profile.IsAnimated ? 1000 / ls.FrameRate : 500, cts.Token); } catch (OperationCanceledException) { }
+        }
+    }
+    finally
+    {
+        Console.CancelKeyPress -= onCancel;
+        hub?.Dispose();
+    }
+    Out("Fine prova. Le luci restano sull'ultimo colore mostrato.");
 }

@@ -65,5 +65,19 @@ public sealed class LightingController : IDisposable
         return done;
     }
 
+    /// <summary>Indice, nome e numero di LED di ogni dispositivo (per gli effetti).</summary>
+    public IReadOnlyList<(int Index, string Name, int LedCount)> GetLedLayout() =>
+        _client.GetAllControllerData().Select(d => (d.Index, d.Name, d.Leds.Length)).ToList();
+
+    /// <summary>Mette il dispositivo in modalita' "Direct/Custom" (necessario prima di <see cref="SetLeds"/>).</summary>
+    public void PrepareDirect(int device) => _client.SetCustomMode(device);
+
+    public void SetLeds(int device, ReadOnlySpan<Rgb> colors)
+    {
+        var buf = new Color[colors.Length];
+        for (int i = 0; i < colors.Length; i++) buf[i] = new Color(colors[i].R, colors[i].G, colors[i].B);
+        _client.UpdateLeds(device, buf);
+    }
+
     public void Dispose() => _client.Dispose();
 }

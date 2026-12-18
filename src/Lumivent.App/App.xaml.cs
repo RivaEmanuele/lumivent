@@ -65,6 +65,28 @@ public partial class App : System.Windows.Application
         foreach (var (name, hex) in ColorPresets.All)
             colors.DropDownItems.Add(name, null, async (_, _) => await SendColorAsync(hex, null));
         menu.Items.Add(colors);
+        // Profili: elenco ricostruito a ogni apertura del menu, dall'ultimo stato ricevuto.
+        var profiles = new Forms.ToolStripMenuItem("Profilo luci");
+        profiles.DropDownItems.Add("(caricamento...)");
+        profiles.DropDownOpening += (_, _) =>
+        {
+            profiles.DropDownItems.Clear();
+            var s = LastStatus;
+            if (s?.LightingProfiles is not { Count: > 0 } list)
+            {
+                profiles.DropDownItems.Add(new Forms.ToolStripMenuItem("servizio non raggiungibile") { Enabled = false });
+                return;
+            }
+            foreach (var name in list)
+            {
+                var item = new Forms.ToolStripMenuItem(name) { Checked = name == s.ActiveLightingProfile };
+                item.Click += async (_, _) => await SendProfileAsync(name);
+                profiles.DropDownItems.Add(item);
+            }
+            profiles.DropDownItems.Add(new Forms.ToolStripSeparator());
+            profiles.DropDownItems.Add("Non gestire le luci", null, async (_, _) => await SendProfileAsync(null));
+        };
+        menu.Items.Add(profiles);
         menu.Items.Add("Ricarica configurazione ventole", null, async (_, _) => await ReloadAsync());
         menu.Items.Add(new Forms.ToolStripSeparator());
         menu.Items.Add("Esci (il servizio continua a regolare le ventole)", null, (_, _) => ExitApp());
@@ -113,6 +135,13 @@ public partial class App : System.Windows.Application
     public async Task<IpcResponse> SendColorAsync(string hex, int? device)
     {
         var resp = await IpcClient.SendAsync(new IpcRequest(IpcProtocol.Commands.Color, hex, device), timeout: TimeSpan.FromSeconds(15));
+        if (!resp.Ok) Balloon("Luci", resp.Error ?? "comando non riuscito", Forms.ToolTipIcon.Warning);
+        return resp;
+    }
+
+    public async Task<IpcResponse> SendProfileAsync(string? name)
+    {
+        var resp = await IpcClient.SendAsync(new IpcRequest(IpcProtocol.Commands.Profile, Profile: name));
         if (!resp.Ok) Balloon("Luci", resp.Error ?? "comando non riuscito", Forms.ToolTipIcon.Warning);
         return resp;
     }

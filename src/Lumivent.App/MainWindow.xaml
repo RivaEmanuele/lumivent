@@ -33,6 +33,13 @@
             <StackPanel>
                 <TextBlock Text="Luci" Style="{StaticResource Title}"/>
                 <StackPanel Orientation="Horizontal" Margin="0,0,0,10">
+                    <TextBlock Text="Profilo:" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                    <ComboBox x:Name="ProfileBox" Width="260" Margin="0,0,8,0"/>
+                    <Button Content="Attiva profilo" Click="ActivateProfile_Click"/>
+                    <TextBlock x:Name="ActiveProfileText" Foreground="{StaticResource Muted}" VerticalAlignment="Center"/>
+                </StackPanel>
+                <TextBlock Text="Oppure un colore fisso:" Foreground="{StaticResource Muted}" Margin="0,0,0,6"/>
+                <StackPanel Orientation="Horizontal" Margin="0,0,0,10">
                     <TextBlock Text="Dispositivo:" VerticalAlignment="Center" Margin="0,0,8,0"/>
                     <ComboBox x:Name="DeviceBox" Width="320"/>
                 </StackPanel>

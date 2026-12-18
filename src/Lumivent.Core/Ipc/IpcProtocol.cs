@@ -1,7 +1,7 @@
-using System.Globalization;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using Lumivent.Core.Fans;
+using Lumivent.Core.Lighting;
 
 namespace Lumivent.Core.Ipc;
 
@@ -20,6 +20,7 @@ public static class IpcProtocol
         public const string Status = "status";
         public const string Color = "color";
         public const string ReloadConfig = "reload";
+        public const string Profile = "profile";
     }
 
     public static readonly JsonSerializerOptions Json = new()
@@ -31,19 +32,17 @@ public static class IpcProtocol
     /// <summary>Converte "RRGGBB" o "#RRGGBB" nei tre canali.</summary>
     public static bool TryParseColor(string? hex, out byte r, out byte g, out byte b)
     {
-        r = g = b = 0;
-        hex = hex?.Trim().TrimStart('#');
-        if (hex is not { Length: 6 } || !int.TryParse(hex, NumberStyles.HexNumber, CultureInfo.InvariantCulture, out int v))
-            return false;
-        r = (byte)(v >> 16); g = (byte)(v >> 8); b = (byte)v;
-        return true;
+        bool ok = Rgb.TryParse(hex, out var c);
+        (r, g, b) = (c.R, c.G, c.B);
+        return ok;
     }
 }
 
 /// <param name="Command">Uno di <see cref="IpcProtocol.Commands"/>.</param>
 /// <param name="Color">Per "color": RRGGBB.</param>
 /// <param name="Device">Per "color": indice del dispositivo, null = tutti.</param>
-public sealed record IpcRequest(string Command, string? Color = null, int? Device = null);
+/// <param name="Profile">Per "profile": nome del profilo luci; null o vuoto = Lumivent smette di gestire le luci.</param>
+public sealed record IpcRequest(string Command, string? Color = null, int? Device = null, string? Profile = null);
 
 public sealed record IpcResponse(bool Ok, string? Error = null, string? Message = null, StatusSnapshot? Status = null)
 {
@@ -58,4 +57,6 @@ public sealed record StatusSnapshot(
     IReadOnlyList<FanStatus> Fans,
     string FanControl,
     bool LightingAvailable,
-    IReadOnlyList<string> LightingDevices);
+    IReadOnlyList<string> LightingDevices,
+    string? ActiveLightingProfile = null,
+    IReadOnlyList<string>? LightingProfiles = null);

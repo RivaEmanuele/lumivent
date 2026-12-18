@@ -1,14 +1,14 @@
 using Lumivent.Core.Fans;
 using Lumivent.Core.Hardware;
-using Lumivent.Core.Ipc;
 using Lumivent.Core.Lighting;
 
 namespace Lumivent.Service;
 
 /// <summary>
-/// Ciclo principale del servizio: avvia OpenRGB in modalita' server e lo riavvia se si chiude,
-/// regola le ventole attive secondo %ProgramData%\Lumivent\config.json, pubblica lo stato per l'app
-/// e ricarica la configurazione su richiesta. Alla chiusura, anche per errore, le ventole tornano al BIOS.
+/// Ventole e sensori: regola le ventole attive secondo %ProgramData%\Lumivent\config.json,
+/// pubblica temperature e stato per l'app e per le luci, ricarica la configurazione su richiesta.
+/// Le luci sono gestite da <see cref="LightingHostedService"/>.
+/// Alla chiusura, anche per errore, le ventole tornano al BIOS.
 /// </summary>
 public sealed class Worker(ServiceState state, ILogger<Worker> logger) : BackgroundService
 {
@@ -17,30 +17,22 @@ public sealed class Worker(ServiceState state, ILogger<Worker> logger) : Backgro
 
     private FanController? _fans;
     private string _fanControlText = "";
-    private IReadOnlyList<string> _lightingDevices = [];
 
     protected override async Task ExecuteAsync(CancellationToken ct)
     {
-        var exe = OpenRgbServerHost.Locate();
-        using var host = exe != null ? new OpenRgbServerHost(exe) : null;
-        if (host == null) logger.LogWarning("OpenRGB.exe non trovato: luci disattivate");
-
         using var sensors = new SensorHub();
         logger.LogInformation("Lumivent avviato. Chip ventole: {Chip}", sensors.SuperIoName ?? "non rilevato");
 
-        LoadFans(sensors);
+        LoadConfig(sensors);
         var lastLog = DateTime.MinValue;
         FanState?[] lastStates = [];
         try
         {
             while (!ct.IsCancellationRequested)
             {
-                if (host != null && !host.IsRunning)
-                    await StartLightingAsync(host, ct);
-
                 if (state.TakeReloadRequest())
                 {
-                    LoadFans(sensors);
+                    LoadConfig(sensors);
                     lastStates = [];
                 }
 
@@ -65,8 +57,7 @@ public sealed class Worker(ServiceState state, ILogger<Worker> logger) : Backgro
 
                 var readings = sensors.Read();
                 float? cpu = Temp(readings, "Core (Tctl"), gpu = Temp(readings, "GPU Core");
-                state.Snapshot = new StatusSnapshot(DateTime.UtcNow, cpu, gpu, _fans?.CriticalActive ?? false,
-                    status, _fanControlText, host?.IsRunning ?? false, _lightingDevices);
+                state.PublishFans(cpu, gpu, _fans?.CriticalActive ?? false, status, _fanControlText);
 
                 if (DateTime.UtcNow - lastLog >= LogInterval)
                 {
@@ -91,42 +82,36 @@ public sealed class Worker(ServiceState state, ILogger<Worker> logger) : Backgro
     private static float? Temp(IReadOnlyList<SensorReading> r, string prefix) =>
         r.FirstOrDefault(x => x.Kind == ReadingKind.Temperature && x.Name.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))?.Value;
 
-    private async Task StartLightingAsync(OpenRgbServerHost host, CancellationToken ct)
-    {
-        try
-        {
-            logger.LogInformation("Avvio server OpenRGB");
-            await host.StartAsync(TimeSpan.FromSeconds(30), ct);
-            await state.LightingLock.WaitAsync(ct);
-            try
-            {
-                using var lc = new LightingController();
-                await lc.WaitForDetectionAsync(TimeSpan.FromSeconds(40), TimeSpan.FromSeconds(3), ct);
-                _lightingDevices = lc.GetDevices().Select(d => $"[{d.Index}] {d.Name}").ToList();
-                logger.LogInformation("Dispositivi RGB: {Devices}", string.Join(", ", _lightingDevices));
-            }
-            finally { state.LightingLock.Release(); }
-        }
-        catch (Exception ex) when (ex is not OperationCanceledException)
-        {
-            logger.LogError(ex, "Avvio OpenRGB fallito, nuovo tentativo tra poco");
-        }
-    }
-
-    /// <summary>(Ri)carica la configurazione. Prima di tutto restituisce al BIOS le ventole controllate finora.</summary>
-    private void LoadFans(SensorHub sensors)
+    /// <summary>
+    /// (Ri)carica la configurazione: ventole (prima restituisce al BIOS quelle controllate finora) e profili luci.
+    /// </summary>
+    private void LoadConfig(SensorHub sensors)
     {
         _fans?.Dispose();
         _fans = null;
+        LumiventConfig? cfg;
         try
         {
-            var cfg = ConfigStore.TryLoad();
-            if (cfg == null)
-            {
-                _fanControlText = "nessuna configurazione: ventole al BIOS";
-                logger.LogInformation("Nessuna configurazione ventole ({Path}): ventole lasciate al BIOS", ConfigStore.DefaultPath);
-                return;
-            }
+            cfg = ConfigStore.TryLoad();
+        }
+        catch (Exception ex)
+        {
+            _fanControlText = "configurazione non valida: ventole al BIOS (" + ex.Message + ")";
+            logger.LogError(ex, "Configurazione non valida: ventole lasciate al BIOS, luci non gestite");
+            state.ApplyLightingSettings(new LightingSettings());
+            return;
+        }
+
+        state.ApplyLightingSettings(cfg?.Lighting ?? new LightingSettings());
+        if (cfg == null)
+        {
+            _fanControlText = "nessuna configurazione: ventole al BIOS";
+            logger.LogInformation("Nessuna configurazione ({Path}): ventole lasciate al BIOS", ConfigStore.DefaultPath);
+            return;
+        }
+
+        try
+        {
             var ctl = new FanController(new LhmFanHardware(sensors), cfg);
             if (ctl.ManagedCount == 0)
             {
@@ -141,8 +126,8 @@ public sealed class Worker(ServiceState state, ILogger<Worker> logger) : Backgro
         }
         catch (Exception ex)
         {
-            _fanControlText = "configurazione non valida: ventole al BIOS (" + ex.Message + ")";
-            logger.LogError(ex, "Configurazione ventole non valida: ventole lasciate al BIOS");
+            _fanControlText = "errore nel controllo ventole: ventole al BIOS (" + ex.Message + ")";
+            logger.LogError(ex, "Controllo ventole non avviato: ventole lasciate al BIOS");
         }
     }
 }

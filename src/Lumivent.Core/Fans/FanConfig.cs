@@ -1,4 +1,6 @@
 using System.Text.Json;
+using System.Text.Json.Serialization;
+using Lumivent.Core.Lighting;
 
 namespace Lumivent.Core.Fans;
 
@@ -8,11 +10,13 @@ public sealed class LumiventConfig
     public int Version { get; set; } = 1;
     public SafetySettings Safety { get; set; } = new();
     public List<FanProfile> Fans { get; set; } = new();
+    public LightingSettings Lighting { get; set; } = new();
 
     /// <summary>Controlla tutti i valori; solleva un'eccezione con un messaggio leggibile se qualcosa non va.</summary>
     public void Validate()
     {
         Safety.Validate();
+        Lighting.Validate();
         foreach (var f in Fans) f.Validate();
         var dup = Fans.GroupBy(f => f.ControlId).FirstOrDefault(g => g.Count() > 1);
         if (dup != null) throw new InvalidDataException($"la ventola {dup.Key} compare due volte");
@@ -37,9 +41,9 @@ public sealed class SafetySettings
 
     public void Validate()
     {
-        if (CriticalTemperature is < 60 or > 105) throw new InvalidDataException("CriticalTemperature deve essere tra 60 e 105 °C");
-        if (CriticalHysteresis is < 1 or > 30) throw new InvalidDataException("CriticalHysteresis deve essere tra 1 e 30 °C");
-        if (CalibrationAbortTemperature is < 50 or > 95) throw new InvalidDataException("CalibrationAbortTemperature deve essere tra 50 e 95 °C");
+        if (CriticalTemperature is < 60 or > 105) throw new InvalidDataException("CriticalTemperature deve essere tra 60 e 105 Â°C");
+        if (CriticalHysteresis is < 1 or > 30) throw new InvalidDataException("CriticalHysteresis deve essere tra 1 e 30 Â°C");
+        if (CalibrationAbortTemperature is < 50 or > 95) throw new InvalidDataException("CalibrationAbortTemperature deve essere tra 50 e 95 Â°C");
         if (StallSeconds is < 3 or > 120) throw new InvalidDataException("StallSeconds deve essere tra 3 e 120");
     }
 }
@@ -71,7 +75,7 @@ public sealed class FanProfile
         try { FanCurve.Validate(Curve.OrderBy(p => p.Temp).ToList()); }
         catch (ArgumentException ex) { throw new InvalidDataException($"curva di '{Name}': {ex.Message}"); }
         if (MinDuty is < 15 or > 100) throw new InvalidDataException($"MinDuty di '{Name}' deve essere tra 15 e 100 %");
-        if (HysteresisC is < 0 or > 15) throw new InvalidDataException($"HysteresisC di '{Name}' deve essere tra 0 e 15 °C");
+        if (HysteresisC is < 0 or > 15) throw new InvalidDataException($"HysteresisC di '{Name}' deve essere tra 0 e 15 Â°C");
         if (RampUpPerSecond is < 1 or > 100 || RampDownPerSecond is < 1 or > 100)
             throw new InvalidDataException($"velocita' di rampa di '{Name}' tra 1 e 100 %/s");
         if (Enabled && SourceSensorIds.Count == 0)
@@ -86,6 +90,7 @@ public static class ConfigStore
         WriteIndented = true,
         ReadCommentHandling = JsonCommentHandling.Skip,
         AllowTrailingCommas = true,
+        Converters = { new JsonStringEnumConverter() },
     };
 
     public static string DefaultPath => Path.Combine(
