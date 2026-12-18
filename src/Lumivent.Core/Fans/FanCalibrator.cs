@@ -28,7 +28,8 @@ public sealed class FanCalibrator
     private readonly IReadOnlyList<string> _watchSensors;
     private readonly Func<TimeSpan, CancellationToken, Task> _delay;
 
-    public TimeSpan SpinUpTime { get; init; } = TimeSpan.FromSeconds(6);
+    /// <summary>Attesa al 100 %: provata su IT8696E, 6 s non bastavano (al 90 % risultavano piu' giri che al 100 %).</summary>
+    public TimeSpan SpinUpTime { get; init; } = TimeSpan.FromSeconds(12);
     public TimeSpan SettleTime { get; init; } = TimeSpan.FromSeconds(4);
 
     public FanCalibrator(IFanHardware hw, SafetySettings safety, IReadOnlyList<string> watchSensorIds,
