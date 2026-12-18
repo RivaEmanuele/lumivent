@@ -154,6 +154,7 @@ async Task<LightingController> ConnectLighting()
     var lc = new LightingController();
     int n = await lc.WaitForDetectionAsync(TimeSpan.FromSeconds(40), TimeSpan.FromSeconds(3));
     Out($"Connesso a OpenRGB, dispositivi rilevati: {n}");
+    foreach (var change in lc.ApplyZoneSizes(LoadLightingSettings())) Out($"Zona ridimensionata: {change}");
     return lc;
 }
 
@@ -178,7 +179,8 @@ async Task SetColor()
     if (hex.Length != 6 || !int.TryParse(hex, NumberStyles.HexNumber, null, out int rgb))
         throw new ArgumentException($"colore non valido: {hex} (formato RRGGBB, es. FF0000)");
     using var lc = await ConnectLighting();
-    int n = lc.SetStaticColor((byte)(rgb >> 16), (byte)(rgb >> 8), (byte)rgb, onlyDevice);
+    var ls = LoadLightingSettings();
+    int n = lc.SetStaticColor((byte)(rgb >> 16), (byte)(rgb >> 8), (byte)rgb, onlyDevice, ls.IsExcluded);
     Out($"Colore #{hex.ToUpperInvariant()} inviato a {n} dispositivi.");
     // OpenRGB applica i comandi in modo asincrono: se lo si chiude subito, i colori possono
     // non arrivare ai dispositivi. Si attende un poco (o quanto chiesto con --seconds).
@@ -411,7 +413,8 @@ async Task EffectCmd()
     int seconds = int.TryParse(GetOption("--seconds"), out var s) && s > 0 ? s : 20;
 
     using var lc = await ConnectLighting();
-    var layout = lc.GetLedLayout().Where(d => d.LedCount > 0 && (profile.Devices == null || profile.Devices.Contains(d.Index))).ToList();
+    var layout = lc.GetLedLayout().Where(d => d.LedCount > 0 && !ls.IsExcluded(d.Name)
+                                              && (profile.Devices == null || profile.Devices.Contains(d.Index))).ToList();
     foreach (var d in layout) lc.PrepareDirect(d.Index);
 
     SensorHub? hub = null;

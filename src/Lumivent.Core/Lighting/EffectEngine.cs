@@ -29,7 +29,10 @@ public static class EffectEngine
 
             case EffectType.Breathing:
                 // Coseno: parte spento, massimo a meta' ciclo. Mai del tutto spento (8 %) per evitare lo "scatto".
-                double level = 0.08 + 0.92 * (1 - Math.Cos(2 * Math.PI * phase)) / 2;
+                // L'occhio percepisce la luminosita' in modo non lineare: elevando al quadrato l'onda
+                // (correzione gamma ~2) la dissolvenza appare uniforme invece di "saltare" nella parte scura.
+                double wave = (1 - Math.Cos(2 * Math.PI * phase)) / 2;
+                double level = 0.08 + 0.92 * wave * wave;
                 Array.Fill(frame, c1.Scale(level * brightness));
                 break;
 

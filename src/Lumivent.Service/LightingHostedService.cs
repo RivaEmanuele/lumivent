@@ -19,6 +19,8 @@ public sealed class LightingHostedService(ServiceState state, ILogger<LightingHo
     private IReadOnlyList<(int Index, string Name, int LedCount)> _layout = [];
     private readonly Dictionary<int, Rgb[]> _lastFrames = new();
     private readonly HashSet<int> _prepared = new();
+    private IReadOnlySet<int> _dram = new HashSet<int>();
+    private DateTime _lastDramSend = DateTime.MinValue;
 
     protected override async Task ExecuteAsync(CancellationToken ct)
     {
@@ -57,6 +59,17 @@ public sealed class LightingHostedService(ServiceState state, ILogger<LightingHo
                     _prepared.Clear();
                     clock.Restart();
                     logger.LogInformation("Profilo luci: {Profile}", profile?.Name ?? "nessuno (luci non gestite)");
+                    // La configurazione puo' essere stata ricaricata: si riapplicano le dimensioni delle zone.
+                    try
+                    {
+                        var changes = _lc!.ApplyZoneSizes(state.LightingSettings);
+                        foreach (var change in changes) logger.LogInformation("Zona ridimensionata: {Change}", change);
+                        RefreshLayout(); // anche l'elenco degli esclusi puo' essere cambiato
+                    }
+                    catch (Exception ex) when (ex is not OperationCanceledException)
+                    {
+                        logger.LogWarning(ex, "Ridimensionamento zone non riuscito");
+                    }
                 }
 
                 if (profile == null)
@@ -96,10 +109,16 @@ public sealed class LightingHostedService(ServiceState state, ILogger<LightingHo
     private void RenderAndSend(LightingProfile profile, double t)
     {
         float? temp = profile.Effect == EffectType.Temperature ? state.Temperature(profile.TemperatureSource) : null;
+        // La RAM riceve al massimo DramMaxFrameRate aggiornamenti al secondo, e tutti i moduli
+        // nello stesso giro con lo stesso istante t: restano sincronizzati tra loro.
+        var now = DateTime.UtcNow;
+        bool dramTurn = now - _lastDramSend >= TimeSpan.FromSeconds(1.0 / state.LightingSettings.DramMaxFrameRate);
+        if (dramTurn) _lastDramSend = now;
         foreach (var (index, _, ledCount) in _layout)
         {
             if (ledCount == 0) continue;
             if (profile.Devices != null && !profile.Devices.Contains(index)) continue;
+            if (_dram.Contains(index) && !dramTurn && _lastFrames.ContainsKey(index)) continue;
 
             var frame = EffectEngine.Render(profile, ledCount, t, temp);
             if (_lastFrames.TryGetValue(index, out var last) && last.AsSpan().SequenceEqual(frame)) continue;
@@ -122,16 +141,30 @@ public sealed class LightingHostedService(ServiceState state, ILogger<LightingHo
             }
             var lc = new LightingController();
             await lc.WaitForDetectionAsync(TimeSpan.FromSeconds(40), TimeSpan.FromSeconds(3), ct);
-            _layout = lc.GetLedLayout();
+            foreach (var change in lc.ApplyZoneSizes(state.LightingSettings))
+                logger.LogInformation("Zona ridimensionata: {Change}", change);
             _lc = lc;
-            state.PublishLighting(true, _layout.Select(d => $"[{d.Index}] {d.Name}").ToList());
-            logger.LogInformation("Dispositivi RGB: {Devices}", string.Join(", ", _layout.Select(d => $"{d.Name} ({d.LedCount} LED)")));
+            RefreshLayout();
+            _dram = lc.GetDramIndexes();
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
             logger.LogError(ex, "Connessione a OpenRGB non riuscita, nuovo tentativo tra poco");
             Disconnect();
         }
+    }
+
+    /// <summary>Dispositivi gestiti: tutti quelli di OpenRGB tranne gli esclusi nella configurazione.</summary>
+    private void RefreshLayout()
+    {
+        var settings = state.LightingSettings;
+        var all = _lc!.GetLedLayout();
+        _layout = all.Where(d => !settings.IsExcluded(d.Name)).ToList();
+        var excluded = all.Where(d => settings.IsExcluded(d.Name)).Select(d => d.Name).ToList();
+        state.PublishLighting(true, _layout.Select(d => $"[{d.Index}] {d.Name}").ToList());
+        logger.LogInformation("Dispositivi RGB gestiti: {Devices}{Excluded}",
+            string.Join(", ", _layout.Select(d => $"{d.Name} ({d.LedCount} LED)")),
+            excluded.Count > 0 ? "; esclusi: " + string.Join(", ", excluded) : "");
     }
 
     private void Disconnect()

@@ -54,13 +54,43 @@ public sealed class LightingProfile
     }
 }
 
+/// <summary>Numero di LED di una zona: Device = parte del nome del dispositivo, Zone = nome esatto della zona.</summary>
+public sealed class ZoneSize
+{
+    public string Device { get; set; } = "";
+    public string Zone { get; set; } = "";
+    public int Leds { get; set; }
+}
+
 /// <summary>Sezione "Lighting" della configurazione.</summary>
 public sealed class LightingSettings
 {
     /// <summary>Profilo attivo; null = Lumivent non tocca le luci.</summary>
     public string? ActiveProfile { get; set; }
     /// <summary>Aggiornamenti al secondo per gli effetti animati (la RAM su SMBus e' lenta: non esagerare).</summary>
-    public int FrameRate { get; set; } = 15;
+    public int FrameRate { get; set; } = 30;
+    /// <summary>
+    /// Limite per la RAM (SMBus): oltre ~10 aggiornamenti al secondo i moduli perdono comandi,
+    /// sfarfallano e si desincronizzano tra loro.
+    /// </summary>
+    public int DramMaxFrameRate { get; set; } = 10;
+    /// <summary>
+    /// LED delle zone ridimensionabili rimaste a 0 (prese ARGB della scheda madre a cui OpenRGB non
+    /// sa quanti LED sono collegati). Abbondare non fa danni: i LED in piu' vengono ignorati.
+    /// 0 = non toccare le zone vuote.
+    /// </summary>
+    public int AutoZoneLeds { get; set; } = 120;
+    /// <summary>
+    /// Dispositivi che Lumivent non deve mai toccare (parte del nome, maiuscole indifferenti),
+    /// es. "MSI Monitor", "G305": restano gestiti dai loro programmi.
+    /// </summary>
+    public List<string> ExcludeDevices { get; set; } = new();
+
+    public bool IsExcluded(string deviceName) =>
+        ExcludeDevices.Any(x => !string.IsNullOrWhiteSpace(x) && deviceName.Contains(x.Trim(), StringComparison.OrdinalIgnoreCase));
+
+    /// <summary>Dimensioni esatte per zona (hanno la precedenza su <see cref="AutoZoneLeds"/>).</summary>
+    public List<ZoneSize> ZoneSizes { get; set; } = new();
     public List<LightingProfile> Profiles { get; set; } = DefaultProfiles();
 
     public LightingProfile? Find(string? name) =>
@@ -68,7 +98,15 @@ public sealed class LightingSettings
 
     public void Validate()
     {
-        if (FrameRate is < 1 or > 30) throw new InvalidDataException("Lighting.FrameRate tra 1 e 30");
+        if (FrameRate is < 1 or > 60) throw new InvalidDataException("Lighting.FrameRate tra 1 e 60");
+        if (DramMaxFrameRate is < 1 or > 30) throw new InvalidDataException("Lighting.DramMaxFrameRate tra 1 e 30");
+        if (AutoZoneLeds is < 0 or > 1024) throw new InvalidDataException("Lighting.AutoZoneLeds tra 0 e 1024");
+        foreach (var z in ZoneSizes)
+        {
+            if (string.IsNullOrWhiteSpace(z.Device) || string.IsNullOrWhiteSpace(z.Zone))
+                throw new InvalidDataException("Lighting.ZoneSizes: servono Device e Zone");
+            if (z.Leds is < 0 or > 1024) throw new InvalidDataException($"Lighting.ZoneSizes {z.Zone}: LED tra 0 e 1024");
+        }
         foreach (var p in Profiles) p.Validate();
         var dup = Profiles.GroupBy(p => p.Name, StringComparer.OrdinalIgnoreCase).FirstOrDefault(g => g.Count() > 1);
         if (dup != null) throw new InvalidDataException($"due profili luci con lo stesso nome: {dup.Key}");

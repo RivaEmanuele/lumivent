@@ -44,18 +44,21 @@ public sealed class LightingController : IDisposable
             d.Type.ToString(),
             d.Vendor ?? "",
             d.Leds.Length,
-            d.Zones.Select(z => $"{z.Name} ({z.LedCount} LED)").ToList(),
+            d.Zones.Select(z => z.LedsMax > z.LedsMin
+                ? $"{z.Name} ({z.LedCount} LED, regolabile {z.LedsMin}-{z.LedsMax})"
+                : $"{z.Name} ({z.LedCount} LED)").ToList(),
             d.Modes.Select(m => m.Name).ToList(),
             d.ActiveMode.Name)).ToList();
     }
 
     /// <summary>Imposta un colore fisso su tutti i LED di tutti i dispositivi (o di uno solo).</summary>
-    public int SetStaticColor(byte r, byte g, byte b, int? onlyDevice = null)
+    public int SetStaticColor(byte r, byte g, byte b, int? onlyDevice = null, Func<string, bool>? excluded = null)
     {
         int done = 0;
         foreach (var d in _client.GetAllControllerData())
         {
             if (onlyDevice.HasValue && d.Index != onlyDevice.Value) continue;
+            if (excluded?.Invoke(d.Name) == true) continue;
             if (d.Leds.Length == 0) continue;
             _client.SetCustomMode(d.Index);
             var colors = Enumerable.Repeat(new Color(r, g, b), d.Leds.Length).ToArray();
@@ -68,6 +71,26 @@ public sealed class LightingController : IDisposable
     /// <summary>Indice, nome e numero di LED di ogni dispositivo (per gli effetti).</summary>
     public IReadOnlyList<(int Index, string Name, int LedCount)> GetLedLayout() =>
         _client.GetAllControllerData().Select(d => (d.Index, d.Name, d.Leds.Length)).ToList();
+
+    /// <summary>Indici dei moduli RAM (SMBus lento: vanno aggiornati meno spesso).</summary>
+    public IReadOnlySet<int> GetDramIndexes() =>
+        _client.GetAllControllerData().Where(d => d.Type == DeviceType.Dram).Select(d => d.Index).ToHashSet();
+
+    public IReadOnlyList<ZoneInfo> GetZones() =>
+        _client.GetAllControllerData().SelectMany(d => d.Zones.Select(z => new ZoneInfo(
+            d.Index, d.Name, z.Index, z.Name, (int)z.LedCount, (int)z.LedsMin, (int)z.LedsMax))).ToList();
+
+    /// <summary>Applica le dimensioni delle zone (prese ARGB). Restituisce le modifiche fatte.</summary>
+    public IReadOnlyList<string> ApplyZoneSizes(LightingSettings settings)
+    {
+        var done = new List<string>();
+        foreach (var (z, leds) in ZoneSizing.Plan(GetZones(), settings))
+        {
+            _client.ResizeZone(z.DeviceIndex, z.ZoneIndex, leds);
+            done.Add($"{z.DeviceName} / {z.ZoneName}: {z.LedCount} -> {leds} LED");
+        }
+        return done;
+    }
 
     /// <summary>Mette il dispositivo in modalita' "Direct/Custom" (necessario prima di <see cref="SetLeds"/>).</summary>
     public void PrepareDirect(int device) => _client.SetCustomMode(device);
