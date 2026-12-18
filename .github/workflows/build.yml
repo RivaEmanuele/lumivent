@@ -95,3 +95,9 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           files: Lumivent-*.zip
+          append_body: true
+          body: |
+            Installazione: estrai lo zip ed esegui `install.ps1` come amministratore (vedi README).
+
+            **Code signing policy**: https://github.com/RivaEmanuele/lumivent/blob/main/CODE_SIGNING_POLICY.md
+            Free code signing provided by [SignPath.io](https://about.signpath.io), certificate by [SignPath Foundation](https://signpath.org).
