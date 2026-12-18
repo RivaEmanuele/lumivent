@@ -18,7 +18,8 @@ using Lumivent.Core.SystemTools;
 //   lumivent fans                           elenco ventole configurate con stato e calibrazione
 //   lumivent calibrate N [--yes]            misura la ventola N (1-2 minuti), poi la restituisce al BIOS
 //   lumivent fan-enable N | fan-disable N   attiva/disattiva il controllo di Lumivent sulla ventola N
-//   lumivent fan-run [--seconds S]          applica le curve in primo piano (Ctrl+C = tutto torna al BIOS)
+//   lumivent fan-mode Silent|Normal|FullSpeed|Custom   modalita' ventole nel servizio (Custom = curve personali)
+//   lumivent fan-run [--seconds S]         applica le curve in primo piano (Ctrl+C = tutto torna al BIOS)
 // Luci (Fase 4):
 //   lumivent profiles                       elenco dei profili luci
 //   lumivent profile NOME | --none          attiva un profilo nel servizio (--none = luci non gestite)
@@ -55,6 +56,7 @@ try
         case "fan-enable": RequireAdmin(); FanEnableCmd(true); break;
         case "fan-disable": RequireAdmin(); FanEnableCmd(false); break;
         case "fan-run": RequireAdmin(); await FanRunCmd(); break;
+        case "fan-mode": await FanModeCmd(); break;
         case "profiles": ProfilesCmd(); break;
         case "profile": await ProfileCmd(); break;
         case "effect": RequireAdmin(); await EffectCmd(); break;
@@ -428,6 +430,16 @@ async Task ProfileCmd()
     string? name = argList.Contains("--none") ? null
         : Positional(1) ?? throw new ArgumentException("uso: lumivent profile NOME  oppure  lumivent profile --none");
     var resp = await IpcClient.SendAsync(new IpcRequest(IpcProtocol.Commands.Profile, Profile: name));
+    if (!resp.Ok) throw new InvalidOperationException(resp.Error ?? "comando non riuscito");
+    Out(resp.Message ?? "Fatto.");
+}
+
+async Task FanModeCmd()
+{
+    string arg = Positional(1) ?? throw new ArgumentException("uso: lumivent fan-mode Silent|Normal|FullSpeed|Custom");
+    if (!Enum.TryParse<FanMode>(arg, ignoreCase: true, out var mode) || !Enum.IsDefined(mode))
+        throw new ArgumentException($"modalita' non valida: {arg} (Silent, Normal, FullSpeed, Custom)");
+    var resp = await IpcClient.SendAsync(new IpcRequest(IpcProtocol.Commands.FanMode, FanMode: mode));
     if (!resp.Ok) throw new InvalidOperationException(resp.Error ?? "comando non riuscito");
     Out(resp.Message ?? "Fatto.");
 }

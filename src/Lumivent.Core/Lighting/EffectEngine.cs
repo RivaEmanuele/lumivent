@@ -51,7 +51,75 @@ public static class EffectEngine
                     : 0;
                 Array.Fill(frame, Rgb.Lerp(c1, c2, f).Scale(brightness));
                 break;
+
+            case EffectType.Flash:
+                Array.Fill(frame, c1.Scale(Frac(phase) < 0.12 ? brightness : 0));
+                break;
+
+            case EffectType.DoubleFlash:
+            {
+                double fp = Frac(phase);
+                bool on = fp < 0.08 || (fp >= 0.18 && fp < 0.26);
+                Array.Fill(frame, c1.Scale(on ? brightness : 0));
+                break;
+            }
+
+            case EffectType.Gradient:
+                for (int i = 0; i < frame.Length; i++)
+                    frame[i] = Rgb.Lerp(c1, c2, Smooth(Triangle(phase + (double)i / frame.Length))).Scale(brightness);
+                break;
+
+            case EffectType.ColorShift:
+                Array.Fill(frame, Rgb.Lerp(c1, c2, Smooth(Triangle(phase))).Scale(brightness));
+                break;
+
+            case EffectType.Tricolor:
+            {
+                var c3 = Rgb.Parse(p.Color3);
+                for (int i = 0; i < frame.Length; i++)
+                {
+                    int block = (int)Math.Floor(Frac((double)i / frame.Length + phase) * 3) % 3;
+                    frame[i] = (block == 0 ? c1 : block == 1 ? c2 : c3).Scale(brightness);
+                }
+                break;
+            }
+
+            case EffectType.Dazzle:
+            {
+                // Ogni LED cambia colore a caso piu' volte per ciclo; casuale ma ripetibile (dipende solo da LED e istante).
+                long step = (long)Math.Floor(phase * 8);
+                for (int i = 0; i < frame.Length; i++)
+                {
+                    uint h = Hash((uint)i, (uint)step);
+                    frame[i] = (h & 3) == 0 ? default : Rgb.FromHsv(h % 360, 1, brightness);
+                }
+                break;
+            }
+
+            case EffectType.Comet:
+            {
+                double pos = Triangle(phase) * Math.Max(frame.Length - 1, 0);
+                double tail = Math.Max(2.0, frame.Length / 6.0);
+                for (int i = 0; i < frame.Length; i++)
+                    frame[i] = c1.Scale(brightness * Math.Max(0, 1 - Math.Abs(i - pos) / tail));
+                break;
+            }
         }
         return frame;
+    }
+
+    private static double Frac(double x) => x - Math.Floor(x);
+
+    /// <summary>0 → 1 → 0 nell'arco di un ciclo.</summary>
+    private static double Triangle(double x) => 1 - Math.Abs(2 * Frac(x) - 1);
+
+    /// <summary>Addolcisce l'inizio e la fine delle transizioni.</summary>
+    private static double Smooth(double x) => x * x * (3 - 2 * x);
+
+    private static uint Hash(uint a, uint b)
+    {
+        uint h = a * 0x9E3779B1u ^ b * 0x85EBCA77u;
+        h ^= h >> 15; h *= 0x2C1B3C6Du; h ^= h >> 12; h *= 0x297A2D39u; h ^= h >> 15;
+        return h;
     }
 }

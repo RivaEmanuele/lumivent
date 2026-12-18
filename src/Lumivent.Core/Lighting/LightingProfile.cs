@@ -14,6 +14,20 @@ public enum EffectType
     Temperature,
     /// <summary>LED spenti.</summary>
     Off,
+    /// <summary>Lampeggio: acceso breve, poi spento.</summary>
+    Flash,
+    /// <summary>Doppio lampeggio, poi pausa.</summary>
+    DoubleFlash,
+    /// <summary>Sfumatura tra colore 1 e colore 2 che scorre lungo i LED.</summary>
+    Gradient,
+    /// <summary>Passaggio morbido dal colore 1 al colore 2 e ritorno, su tutti i LED insieme.</summary>
+    ColorShift,
+    /// <summary>Tre colori a blocchi che scorrono lungo i LED.</summary>
+    Tricolor,
+    /// <summary>LED che si accendono a caso con colori diversi ("scintille").</summary>
+    Dazzle,
+    /// <summary>Un punto luminoso con scia che percorre i LED avanti e indietro.</summary>
+    Comet,
 }
 
 public enum TemperatureSource { Cpu, Gpu }
@@ -27,6 +41,8 @@ public sealed class LightingProfile
     public string Color { get; set; } = "FFFFFF";
     /// <summary>Secondo colore (RRGGBB). Per "Temperature" e' il colore a caldo.</summary>
     public string Color2 { get; set; } = "FF0000";
+    /// <summary>Terzo colore (RRGGBB), usato da "Tricolor".</summary>
+    public string Color3 { get; set; } = "0000FF";
     /// <summary>Durata di un ciclo per gli effetti animati, in secondi.</summary>
     public double PeriodSeconds { get; set; } = 4;
     /// <summary>Luminosita' generale 0-100 %.</summary>
@@ -37,13 +53,14 @@ public sealed class LightingProfile
     /// <summary>Indici dei dispositivi OpenRGB; null = tutti.</summary>
     public List<int>? Devices { get; set; }
 
-    public bool IsAnimated => Effect is EffectType.Breathing or EffectType.ColorCycle or EffectType.Rainbow;
+    public bool IsAnimated => Effect is not (EffectType.Static or EffectType.Off or EffectType.Temperature);
 
     public void Validate()
     {
         if (string.IsNullOrWhiteSpace(Name)) throw new InvalidDataException("profilo luci senza nome");
         if (!Rgb.TryParse(Color, out _)) throw new InvalidDataException($"profilo '{Name}': Color non valido ({Color})");
         if (!Rgb.TryParse(Color2, out _)) throw new InvalidDataException($"profilo '{Name}': Color2 non valido ({Color2})");
+        if (!Rgb.TryParse(Color3, out _)) throw new InvalidDataException($"profilo '{Name}': Color3 non valido ({Color3})");
         if (PeriodSeconds is < 0.5 or > 120 || double.IsNaN(PeriodSeconds))
             throw new InvalidDataException($"profilo '{Name}': PeriodSeconds tra 0,5 e 120");
         if (Brightness is < 0 or > 100) throw new InvalidDataException($"profilo '{Name}': Brightness tra 0 e 100");
@@ -131,5 +148,40 @@ public sealed class LightingSettings
         new() { Name = "Temperatura CPU", Effect = EffectType.Temperature, Color = "0080FF", Color2 = "FF2000",
                 MinTemperature = 40, MaxTemperature = 80 },
         new() { Name = "Spento", Effect = EffectType.Off },
+        .. EffectProfilesV2(),
     ];
+
+    /// <summary>Profili aggiunti con gli effetti in stile Gigabyte (versione 2 dei predefiniti).</summary>
+    private static List<LightingProfile> EffectProfilesV2() =>
+    [
+        new() { Name = "Lampeggio", Effect = EffectType.Flash, Color = "FF0000", PeriodSeconds = 1.5 },
+        new() { Name = "Doppio lampeggio", Effect = EffectType.DoubleFlash, Color = "00A0FF", PeriodSeconds = 2 },
+        new() { Name = "Sfumatura", Effect = EffectType.Gradient, Color = "FF0080", Color2 = "00C0FF", PeriodSeconds = 6 },
+        new() { Name = "Cambio colore", Effect = EffectType.ColorShift, Color = "FF6000", Color2 = "8000FF", PeriodSeconds = 8 },
+        new() { Name = "Tricolore", Effect = EffectType.Tricolor, Color = "FF0000", Color2 = "00FF00", Color3 = "0000FF", PeriodSeconds = 6 },
+        new() { Name = "Scintille", Effect = EffectType.Dazzle, PeriodSeconds = 4 },
+        new() { Name = "Cometa", Effect = EffectType.Comet, Color = "00FFC0", PeriodSeconds = 3 },
+    ];
+
+    public const int CurrentDefaultsVersion = 2;
+
+    /// <summary>
+    /// Versione dei profili predefiniti gia' aggiunti a questa configurazione. Le configurazioni create
+    /// prima di questo campo non lo contengono e valgono 1 (UpgradeDefaults le porta alla versione attuale).
+    /// </summary>
+    public int DefaultsVersion { get; set; } = 1;
+
+    /// <summary>
+    /// Aggiunge i profili predefiniti introdotti dopo la creazione della configurazione (una sola volta:
+    /// se poi l'utente li cancella non tornano). Restituisce true se ha aggiunto qualcosa.
+    /// </summary>
+    public bool UpgradeDefaults()
+    {
+        if (DefaultsVersion >= CurrentDefaultsVersion) return false;
+        bool added = false;
+        if (DefaultsVersion < 2)
+            foreach (var p in EffectProfilesV2().Where(p => Find(p.Name) == null)) { Profiles.Add(p); added = true; }
+        DefaultsVersion = CurrentDefaultsVersion;
+        return added;
+    }
 }

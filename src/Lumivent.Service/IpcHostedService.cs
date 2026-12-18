@@ -69,6 +69,29 @@ public sealed class IpcHostedService(ServiceState state, ILogger<IpcHostedServic
                 return new IpcResponse(true, Message: saveError == null ? msg : $"{msg} (non salvato: {saveError})");
             }
 
+            case IpcProtocol.Commands.FanMode:
+            {
+                if (req.FanMode is not { } mode || !Enum.IsDefined(mode))
+                    return IpcResponse.Fail("modalita' ventole non valida (Silent, Normal, FullSpeed, Custom)");
+                await ConfigWrite.WaitAsync(ct);
+                try
+                {
+                    var cfg = ConfigStore.TryLoad();
+                    if (cfg == null) return IpcResponse.Fail("nessuna configurazione: crea prima le ventole con 'lumivent fan-config'");
+                    cfg.FanMode = mode;
+                    ConfigStore.Save(cfg);
+                }
+                catch (Exception ex)
+                {
+                    logger.LogWarning(ex, "Modalita' ventole non salvata");
+                    return IpcResponse.Fail("modalita' non salvata: " + ex.Message);
+                }
+                finally { ConfigWrite.Release(); }
+                state.RequestReload();
+                logger.LogInformation("Modalita' ventole scelta dall'app: {Mode}", mode);
+                return new IpcResponse(true, Message: $"modalita' ventole {mode}");
+            }
+
             default:
                 return IpcResponse.Fail($"comando sconosciuto: {req.Command}");
         }

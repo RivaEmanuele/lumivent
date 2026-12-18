@@ -63,7 +63,7 @@ public sealed class FanController : IDisposable
         _safety = config.Safety;
         _clock = clock ?? (() => DateTime.UtcNow);
         _fans = config.Fans.Where(f => f.Enabled)
-                           .Select(f => new Runtime(f, new FanCurve(f.Curve)))
+                           .Select(f => new Runtime(f, new FanCurve(FanCurve.For(config.FanMode, f.Curve))))
                            .ToList();
         _criticalSensors = _safety.CriticalSensorIds.Count > 0
             ? _safety.CriticalSensorIds.ToList()

@@ -9,6 +9,11 @@ public sealed class LumiventConfig
 {
     public int Version { get; set; } = 1;
     public SafetySettings Safety { get; set; } = new();
+    /// <summary>
+    /// Silent / Normal / Full Speed valgono per tutte le ventole attive; Custom usa la curva di ciascuna.
+    /// Le regole di sicurezza (velocita' minima, soglia critica, ventola ferma) valgono sempre.
+    /// </summary>
+    public FanMode FanMode { get; set; } = FanMode.Custom;
     public List<FanProfile> Fans { get; set; } = new();
     public LightingSettings Lighting { get; set; } = new();
 
@@ -102,6 +107,7 @@ public static class ConfigStore
         if (!File.Exists(path)) return null;
         var cfg = JsonSerializer.Deserialize<LumiventConfig>(File.ReadAllText(path), Json)
                   ?? throw new InvalidDataException("config.json vuoto");
+        cfg.Lighting.UpgradeDefaults();
         cfg.Validate();
         return cfg;
     }

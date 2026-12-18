@@ -21,6 +21,7 @@ public static class IpcProtocol
         public const string Color = "color";
         public const string ReloadConfig = "reload";
         public const string Profile = "profile";
+        public const string FanMode = "fanmode";
     }
 
     public static readonly JsonSerializerOptions Json = new()
@@ -42,7 +43,9 @@ public static class IpcProtocol
 /// <param name="Color">Per "color": RRGGBB.</param>
 /// <param name="Device">Per "color": indice del dispositivo, null = tutti.</param>
 /// <param name="Profile">Per "profile": nome del profilo luci; null o vuoto = Lumivent smette di gestire le luci.</param>
-public sealed record IpcRequest(string Command, string? Color = null, int? Device = null, string? Profile = null);
+/// <param name="FanMode">Per "fanmode": Silent, Normal, FullSpeed o Custom.</param>
+public sealed record IpcRequest(string Command, string? Color = null, int? Device = null, string? Profile = null,
+                                FanMode? FanMode = null);
 
 public sealed record IpcResponse(bool Ok, string? Error = null, string? Message = null, StatusSnapshot? Status = null)
 {
@@ -59,4 +62,5 @@ public sealed record StatusSnapshot(
     bool LightingAvailable,
     IReadOnlyList<string> LightingDevices,
     string? ActiveLightingProfile = null,
-    IReadOnlyList<string>? LightingProfiles = null);
+    IReadOnlyList<string>? LightingProfiles = null,
+    FanMode? FanMode = null);

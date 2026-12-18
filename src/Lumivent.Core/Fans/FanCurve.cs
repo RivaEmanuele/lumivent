@@ -3,6 +3,9 @@ namespace Lumivent.Core.Fans;
 /// <summary>Un punto della curva: a <paramref name="Temp"/> °C la ventola gira al <paramref name="Duty"/> %.</summary>
 public sealed record CurvePoint(float Temp, float Duty);
 
+/// <summary>Modalita' ventole come in Gigabyte Control Center; Custom usa la curva di ciascuna ventola.</summary>
+public enum FanMode { Silent, Normal, FullSpeed, Custom }
+
 /// <summary>
 /// Curva temperatura → velocita' (in %), con interpolazione lineare tra i punti.
 /// Sotto il primo punto vale il primo, sopra l'ultimo vale l'ultimo.
@@ -26,6 +29,32 @@ public sealed class FanCurve
         new CurvePoint(65, 55),
         new CurvePoint(75, 80),
         new CurvePoint(85, 100),
+    };
+
+    /// <summary>"Silent": resta bassa piu' a lungo e accelera solo quando serve davvero.</summary>
+    public static IReadOnlyList<CurvePoint> SilentPoints { get; } = new[]
+    {
+        new CurvePoint(40, 20),
+        new CurvePoint(60, 30),
+        new CurvePoint(70, 45),
+        new CurvePoint(80, 70),
+        new CurvePoint(90, 100),
+    };
+
+    /// <summary>"Full Speed": sempre al massimo.</summary>
+    public static IReadOnlyList<CurvePoint> FullSpeedPoints { get; } = new[]
+    {
+        new CurvePoint(0, 100),
+        new CurvePoint(110, 100),
+    };
+
+    /// <summary>Curva da usare per una ventola secondo la modalita' scelta (Custom = la sua curva personale).</summary>
+    public static IReadOnlyList<CurvePoint> For(FanMode mode, IReadOnlyList<CurvePoint> custom) => mode switch
+    {
+        FanMode.Silent => SilentPoints,
+        FanMode.Normal => DefaultPoints,
+        FanMode.FullSpeed => FullSpeedPoints,
+        _ => custom,
     };
 
     public float Evaluate(float temp)

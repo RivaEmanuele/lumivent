@@ -17,6 +17,7 @@ public sealed class ServiceState
     private bool _critical;
     private IReadOnlyList<FanStatus> _fans = [];
     private string _fanControl = "avvio in corso";
+    private FanMode? _fanMode;
 
     // Parte luci (scritta da LightingHostedService)
     private bool _lightingAvailable;
@@ -33,6 +34,8 @@ public sealed class ServiceState
     {
         lock (_lock) (_cpu, _gpu, _critical, _fans, _fanControl) = (cpu, gpu, critical, fans, fanControl);
     }
+
+    public void PublishFanMode(FanMode? mode) { lock (_lock) _fanMode = mode; }
 
     public void PublishLighting(bool available, IReadOnlyList<string> devices)
     {
@@ -53,7 +56,7 @@ public sealed class ServiceState
             lock (_lock)
                 return new StatusSnapshot(DateTime.UtcNow, _cpu, _gpu, _critical, _fans, _fanControl,
                     _lightingAvailable, _devices, _activeLighting?.Name,
-                    _lightingSettings.Profiles.Select(p => p.Name).ToList());
+                    _lightingSettings.Profiles.Select(p => p.Name).ToList(), _fanMode);
         }
     }
 

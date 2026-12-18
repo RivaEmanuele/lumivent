@@ -105,6 +105,7 @@ public sealed class Worker(ServiceState state, ILogger<Worker> logger) : Backgro
         }
 
         state.ApplyLightingSettings(cfg?.Lighting ?? new LightingSettings());
+        state.PublishFanMode(cfg?.FanMode);
         if (cfg == null)
         {
             _fanControlText = "nessuna configurazione: ventole al BIOS";
@@ -123,8 +124,8 @@ public sealed class Worker(ServiceState state, ILogger<Worker> logger) : Backgro
                 return;
             }
             _fans = ctl;
-            _fanControlText = $"{ctl.ManagedCount} ventole controllate da Lumivent";
-            logger.LogInformation("Controllo ventole attivo su {Count} ventole", ctl.ManagedCount);
+            _fanControlText = $"{ctl.ManagedCount} ventole controllate da Lumivent, modalita' {cfg.FanMode}";
+            logger.LogInformation("Controllo ventole attivo su {Count} ventole, modalita' {Mode}", ctl.ManagedCount, cfg.FanMode);
         }
         catch (Exception ex)
         {
