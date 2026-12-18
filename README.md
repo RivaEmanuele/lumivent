@@ -79,6 +79,22 @@ Le curve si modificano nel file di configurazione; valori pericolosi (curve che 
 ultimo punto sotto il 50 %, minimo sotto il 15 %) vengono rifiutati.
 Le ventole della scheda video sono escluse per default (`fan-config --include-gpu` per includerle).
 
+## App (Fase 3)
+
+`LumiventApp.exe` mette un'icona vicino all'orologio e gira come utente normale, senza diritti di amministratore:
+il lavoro sull'hardware lo fa il servizio Lumivent.
+
+- **Finestra**: temperature di CPU e GPU, stato di ogni ventola (curva, velocita', giri, avvisi),
+  colore delle luci su tutti i dispositivi o su uno solo, pulsante per ricaricare la configurazione.
+- **Menu dell'icona**: apri, colori rapidi, ricarica configurazione, esci.
+- **Notifiche** solo quando qualcosa cambia: temperatura critica, ventola ferma, sensore perso, servizio non raggiungibile.
+- Chiudere la finestra la nasconde; `LumiventApp.exe --tray` parte direttamente nascosta.
+- Uscire dall'app non ferma le ventole: il servizio continua a regolarle (o le lascia al BIOS).
+
+App e servizio comunicano con una *named pipe* locale (`\\.\pipe\Lumivent`): accessibile agli utenti
+del PC, negata dalla rete. Dall'app si possono cambiare i colori e far rileggere la configurazione,
+ma la configurazione delle ventole resta modificabile solo dagli amministratori.
+
 ## Firma del codice
 
 Le release sono compilate da GitHub Actions e firmate tramite SignPath Foundation:

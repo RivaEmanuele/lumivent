@@ -1,0 +1,28 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <UseWindowsForms>true</UseWindowsForms>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <AssemblyName>LumiventApp</AssemblyName>
+    <RootNamespace>Lumivent.App</RootNamespace>
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    <SelfContained>true</SelfContained>
+    <!-- L'app gira come utente normale: il lavoro con diritti elevati lo fa il servizio. -->
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- Evita conflitti di nomi tra WPF e Windows Forms (usato solo per l'icona vicino all'orologio). -->
+    <Using Remove="System.Windows.Forms" />
+    <Using Remove="System.Drawing" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Lumivent.Core\Lumivent.Core.csproj" />
+  </ItemGroup>
+
+</Project>
+
